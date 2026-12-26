@@ -11,9 +11,9 @@ use std::{
 use anyhow::{Result, bail};
 use windows_sys::{
     Win32::{
-        Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{Dwm::*, Gdi::*},
-        System::LibraryLoader::GetModuleHandleW,
+        System::{LibraryLoader::GetModuleHandleW, Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess}},
         UI::{HiDpi::*, WindowsAndMessaging::*},
     },
     core::BOOL,
@@ -124,6 +124,7 @@ pub fn run(port: &str, id: &str, name: &str) -> Result<()> {
     ENGLISH.store(crate::ui::english(), Ordering::Relaxed);
     let ours = format!("{name} - Nremote");
     let theirs = format!("127.0.0.1:{port}");
+    let mut pid = 0u32;
     let files = || {
         let _ = std::process::Command::new(std::env::current_exe()?).args(["files", id, name]).spawn()?;
         anyhow::Ok(())
@@ -148,6 +149,7 @@ pub fn run(port: &str, id: &str, name: &str) -> Result<()> {
         let (start, mut scan) = (Instant::now(), Instant::now() - Duration::from_secs(9));
         let mut engine: HWND = null_mut();
         let mut at = None;
+        let mut current = false;
         loop {
             let mut m: MSG = std::mem::zeroed();
             while PeekMessageW(&mut m, null_mut(), 0, 0, PM_REMOVE) != 0 {
@@ -167,22 +169,53 @@ pub fn run(port: &str, id: &str, name: &str) -> Result<()> {
                         std::thread::sleep(Duration::from_millis(600));
                     } else if t.contains("Remote Desktop") {
                         engine = *h;
+                        GetWindowThreadProcessId(*h, &mut pid);
                         SetWindowTextW(*h, wide(&ours).as_ptr());
                         for size in [ICON_SMALL, ICON_BIG] {
                             SendMessageTimeoutW(*h, WM_SETICON, size as usize, icon as isize, SMTO_ABORTIFHUNG, 300, null_mut());
                         }
                     }
                 }
-                if engine.is_null() && start.elapsed() > Duration::from_secs(60) || !engine.is_null() && IsWindow(engine) == 0 {
+                if engine.is_null() && start.elapsed() > Duration::from_secs(60) {
                     return Ok(());
                 }
-                // The engine only hides a closed window for a while.
-                if !engine.is_null() && !all.iter().any(|(h, _)| *h == engine) && IsIconic(engine) == 0 {
+                // In tabs, the window may show another PC now.
+                current = all.iter().any(|(h, t)| *h == engine && *t == ours);
+            }
+            if !engine.is_null() {
+                // The engine has a main window of its own, which it opens when a desktop
+                // closes. Nobody needs it here: hidden, and with the last desktop the
+                // engine's window program ends too.
+                let gone = IsWindow(engine) == 0 || IsWindowVisible(engine) == 0;
+                let (mut home, mut desktops) = (vec![], 0);
+                for (h, t) in windows() {
+                    let mut p = 0;
+                    GetWindowThreadProcessId(h, &mut p);
+                    if p != pid || h == engine {
+                        continue;
+                    }
+                    if t.ends_with(" - Nremote") || t.contains("Remote Desktop") {
+                        desktops += 1;
+                    } else if t == "RustDesk" || t.ends_with(" - RustDesk") && !t.contains("127.0.0.1") {
+                        home.push(h);
+                    }
+                }
+                for h in home {
+                    ShowWindow(h, SW_HIDE);
+                }
+                if gone {
+                    if desktops == 0 {
+                        let p = OpenProcess(PROCESS_TERMINATE, 0, pid);
+                        if !p.is_null() {
+                            TerminateProcess(p, 0);
+                            CloseHandle(p);
+                        }
+                    }
                     return Ok(());
                 }
             }
             let front = GetForegroundWindow();
-            let want = if !engine.is_null() && (front == engine || front == b) { place(engine) } else { None };
+            let want = if current && (front == engine || front == b) { place(engine) } else { None };
             if want != at {
                 match want {
                     Some((x, y, w, h)) => {

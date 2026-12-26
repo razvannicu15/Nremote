@@ -60,6 +60,9 @@ pub struct View {
     /// checking, downloading, ready, installing, latest, error
     #[serde(default)]
     pub update_state: String,
+    /// Names of the PCs whose user is on this desktop now.
+    #[serde(default)]
+    pub guests: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -95,6 +98,7 @@ pub struct Node {
     pub install_now: tokio::sync::Notify,
     /// The user pressed the button: no waiting for a quiet moment.
     pub asked: AtomicBool,
+    on_desktop: Mutex<Vec<EndpointId>>,
     update_state: Mutex<&'static str>,
     engine_port: u16,
 }
@@ -151,6 +155,7 @@ impl Node {
             update: Default::default(),
             install_now: Default::default(),
             asked: AtomicBool::new(false),
+            on_desktop: Default::default(),
             update_state: Default::default(),
             engine_port,
         });
@@ -263,8 +268,14 @@ impl Node {
                 let mut tcp = TcpStream::connect(("127.0.0.1", self.engine_port)).await?;
                 tcp.set_nodelay(true)?;
                 self.guests.fetch_add(1, Ordering::SeqCst);
+                self.on_desktop.lock().unwrap().push(id);
                 let r = tokio::io::copy_bidirectional(&mut tcp, &mut tokio::io::join(rx, tx)).await;
                 self.guests.fetch_sub(1, Ordering::SeqCst);
+                let mut d = self.on_desktop.lock().unwrap();
+                if let Some(i) = d.iter().position(|x| *x == id) {
+                    d.remove(i);
+                }
+                drop(d);
                 r.map(|_| ()).map_err(Into::into)
             }
             // Files of this PC. Counts as work: no sleep, no update meanwhile.
@@ -704,6 +715,9 @@ impl Node {
                 }
             })
             .collect();
+        let mut guests: Vec<String> = self.on_desktop.lock().unwrap().iter().filter_map(|i| s.find(i).map(|m| m.name.clone())).collect();
+        guests.sort();
+        guests.dedup();
         peers.sort_by_key(|p| p.name.to_lowercase());
         View {
             name: s.me().name.clone(),
@@ -714,6 +728,7 @@ impl Node {
             version: crate::update::VERSION.into(),
             update: self.update.lock().unwrap().clone(),
             update_state: self.update_state.lock().unwrap().to_string(),
+            guests,
         }
     }
 }

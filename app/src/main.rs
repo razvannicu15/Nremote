@@ -14,6 +14,8 @@ mod os;
 mod service;
 #[cfg(windows)]
 mod session;
+#[cfg(windows)]
+mod tray;
 mod state;
 mod ui;
 mod update;
@@ -26,8 +28,10 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     let r = match a.as_slice() {
-        [] => ui::run(None, None),
-        ["demo", screen] => ui::run(Some(screen.to_string()), None),
+        [] => ui::run(None, None, false),
+        // At sign-in: only the icon near the clock.
+        ["tray"] => ui::run(None, None, true),
+        ["demo", screen] => ui::run(Some(screen.to_string()), None, false),
         #[cfg(windows)]
         ["service"] => service::run(),
         #[cfg(windows)]
@@ -43,7 +47,7 @@ fn main() {
         // Beside the desktop window of a PC, and its files.
         #[cfg(windows)]
         ["session", port, id, name] => session::run(port, id, name),
-        ["files", id, name] => ui::run(None, Some((id.to_string(), name.to_string()))),
+        ["files", id, name] => ui::run(None, Some((id.to_string(), name.to_string())), false),
         ["copy", dir, port, id, way, src, name, dst] => copy(dir, port, id, way, src, name, dst),
         ["ctl", dir, port, op] => ctl(dir, port, op),
         _ => Err(anyhow::anyhow!("unknown command")),

@@ -11,7 +11,7 @@ use anyhow::{Result, bail};
 
 pub const ENGINE_PORT: u16 = 21118;
 /// Raised when the engine's settings below change.
-pub const ENGINE_SETUP: u32 = 1;
+pub const ENGINE_SETUP: u32 = 2;
 
 pub fn data_dir() -> PathBuf {
     match std::env::var_os("ProgramData") {
@@ -64,12 +64,13 @@ fn parse_mac(s: &str) -> Option<[u8; 6]> {
 }
 
 /// The update closes this window; a small helper opens it again at the end.
-pub fn reopen_after_update() {
+pub fn reopen_after_update(hidden: bool) {
     #[cfg(windows)]
     if let Ok(exe) = std::env::current_exe() {
         let s = format!(
-            "Start-Sleep 8; for ($i = 0; $i -lt 90 -and (Get-Process nremote-update* -ErrorAction SilentlyContinue); $i++) {{ Start-Sleep 2 }}; Start-Sleep 2; Start-Process '{}'",
-            exe.to_string_lossy().replace('\'', "''")
+            "Start-Sleep 8; for ($i = 0; $i -lt 90 -and (Get-Process nremote-update* -ErrorAction SilentlyContinue); $i++) {{ Start-Sleep 2 }}; Start-Sleep 2; Start-Process '{}'{}",
+            exe.to_string_lossy().replace('\'', "''"),
+            if hidden { " tray" } else { "" }
         );
         let mut c = Command::new("powershell");
         c.args(["-NoProfile", "-NonInteractive", "-Command", &s]);
@@ -95,6 +96,34 @@ pub fn show_window(title: &str) -> bool {
     }
     let _ = title;
     false
+}
+
+/// This user's settings of the engine: every PC in its own window, and no offers
+/// to update it (Nremote brings the version that was tested).
+pub fn prepare_engine_viewer() {
+    let Some(d) = std::env::var_os("APPDATA") else { return };
+    let f = PathBuf::from(d).join("RustDesk").join("config").join("RustDesk_local.toml");
+    let old = std::fs::read_to_string(&f).unwrap_or_default();
+    let new = with_options(&old, &[("enable-open-new-connections-in-tabs", "N"), ("enable-check-update", "N")]);
+    if new != old {
+        let _ = std::fs::create_dir_all(f.parent().unwrap());
+        let _ = std::fs::write(f, new);
+    }
+}
+
+/// Sets keys in the [options] table of a TOML text, leaving the rest alone.
+fn with_options(text: &str, set: &[(&str, &str)]) -> String {
+    let mine = |l: &str| set.iter().any(|(k, _)| l.trim_start().trim_start_matches(['\'', '"']).strip_prefix(k).is_some_and(|r| r.trim_start_matches(['\'', '"']).trim_start().starts_with('=')));
+    let mut out: Vec<String> = text.lines().filter(|l| !mine(l)).map(String::from).collect();
+    let at = match out.iter().position(|l| l.trim() == "[options]") {
+        Some(i) => i + 1,
+        None => {
+            out.push("[options]".into());
+            out.len()
+        }
+    };
+    out.splice(at..at, set.iter().map(|(k, v)| format!("{k} = '{v}'")));
+    out.join("\n") + "\n"
 }
 
 /// Lets the network cards wake this PC (the Windows side; the BIOS has its own
@@ -252,6 +281,8 @@ pub fn set_up_engine(password: &str) -> Result<()> {
         ("whitelist", "127.0.0.1,::1"),
         ("verification-method", "use-permanent-password"),
         ("approve-mode", "password"),
+        // Its little window is replaced by our icon near the clock.
+        ("allow-hide-cm", "Y"),
         ("enable-lan-discovery", "N"),
         ("allow-auto-update", "N"),
         ("allow-remote-config-modification", "N"),
@@ -265,7 +296,7 @@ pub fn set_up_engine(password: &str) -> Result<()> {
         }
         quiet(&e, &["--password", password])?;
         let ok = |k: &str, v: &str| quiet(&e, &["--option", k]).is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == v);
-        if ok("whitelist", "127.0.0.1,::1") && ok("direct-server", "Y") && ok("custom-rendezvous-server", "127.0.0.1") {
+        if ok("whitelist", "127.0.0.1,::1") && ok("direct-server", "Y") && ok("allow-hide-cm", "Y") && ok("custom-rendezvous-server", "127.0.0.1") {
             return Ok(());
         }
         std::thread::sleep(Duration::from_secs(4));
@@ -275,6 +306,16 @@ pub fn set_up_engine(password: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn engine_options() {
+        let set = [("a-b", "N")];
+        assert_eq!(super::with_options("", &set), "[options]\na-b = 'N'\n");
+        let t = "remote_id = 'x'\n\n[options]\nz = '1'\na-b = 'Y'\n\n[ui_flutter]\nq = 'a-b'\n";
+        let u = super::with_options(t, &set);
+        assert_eq!(u, "remote_id = 'x'\n\n[options]\na-b = 'N'\nz = '1'\n\n[ui_flutter]\nq = 'a-b'\n");
+        assert_eq!(super::with_options(&u, &set), u);
+    }
+
     #[test]
     fn mac() {
         assert_eq!(super::parse_mac("01:23:45:67:89:AB"), Some([1, 0x23, 0x45, 0x67, 0x89, 0xAB]));

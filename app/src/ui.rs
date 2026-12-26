@@ -92,7 +92,8 @@ struct App {
     demo: bool,
     /// A window with nothing but one PC's files.
     only_files: Option<String>,
-    reopening: bool,
+    /// The X hides the window near the clock.
+    tray: bool,
     way: usize,
     frames: u32,
     /// Why the service doesn't answer, and since when.
@@ -145,17 +146,24 @@ fn first_way(note: &str) -> usize {
 }
 
 /// The main window; with `files`, only the files of that PC (id, name).
-pub fn run(demo: Option<String>, files: Option<(String, String)>) -> Result<()> {
+pub fn run(demo: Option<String>, files: Option<(String, String)>, hidden: bool) -> Result<()> {
     if let Some((_, name)) = &files {
         if os::show_window(&files_title(name, Prefs::load().en)) {
             return Ok(());
         }
     }
+    #[cfg(windows)]
+    if demo.is_none() && files.is_none() && std::env::var_os("NREMOTE_TRIED").is_none() && crate::tray::already_there(hidden) {
+        return Ok(());
+    }
     let forced = std::env::var("NREMOTE_WAY").ok().and_then(|n| n.parse::<usize>().ok());
     let way = forced.unwrap_or_else(|| first_way(&std::fs::read_to_string(note_file()).unwrap_or_default())) % WAYS;
     let tried: usize = std::env::var("NREMOTE_TRIED").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
-    note(&format!("{way} started"));
-    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| window(demo, files, way)));
+    // Hidden, it draws nothing: that would look like a crash.
+    if !hidden {
+        note(&format!("{way} started"));
+    }
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| window(demo, files, hidden, way)));
     let e = match r {
         Ok(Ok(())) => return Ok(()),
         Ok(Err(e)) => format!("{e:#}"),
@@ -178,12 +186,12 @@ fn files_title(name: &str, en: bool) -> String {
     format!("{name} - {}", if en { "Files" } else { "Fișiere" })
 }
 
-fn window(demo: Option<String>, files: Option<(String, String)>, way: usize) -> Result<()> {
+fn window(demo: Option<String>, files: Option<(String, String)>, hidden: bool, way: usize) -> Result<()> {
     let title = files.as_ref().map_or("Nremote".into(), |f| files_title(&f.1, Prefs::load().en));
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png"))?;
     #[allow(unused_mut)]
     let mut o = eframe::NativeOptions {
-        viewport: ViewportBuilder::default().with_title(&title).with_inner_size([1100.0, 700.0]).with_min_inner_size([520.0, 420.0]).with_icon(icon),
+        viewport: ViewportBuilder::default().with_title(&title).with_inner_size([1100.0, 700.0]).with_min_inner_size([520.0, 420.0]).with_icon(icon).with_visible(!hidden),
         ..Default::default()
     };
     #[cfg(windows)]
@@ -202,15 +210,15 @@ fn window(demo: Option<String>, files: Option<(String, String)>, way: usize) -> 
             }
         }
     }
-    eframe::run_native("Nremote", o, Box::new(move |cc| Ok(Box::new(App::new(cc, demo, files, way))))).map_err(|e| anyhow::anyhow!("{e}"))
+    eframe::run_native("Nremote", o, Box::new(move |cc| Ok(Box::new(App::new(cc, demo, files, hidden, way))))).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext, demo: Option<String>, files: Option<(String, String)>, way: usize) -> Self {
+    fn new(cc: &eframe::CreationContext, demo: Option<String>, files: Option<(String, String)>, hidden: bool, way: usize) -> Self {
         fonts(&cc.egui_ctx);
         let view = Arc::new(Mutex::new(None));
         let (tx, rx) = mpsc::channel();
-        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), only_files: None, reopening: false, way, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, renaming: None, files: vec![], remove_width: 80.0, current: String::new(), closing: false, tx, rx };
+        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), only_files: None, tray: false, way, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, renaming: None, files: vec![], remove_width: 80.0, current: String::new(), closing: false, tx, rx };
         if let Some(d) = demo {
             a.set_demo(&d);
             if d.contains("files") {
@@ -220,14 +228,38 @@ impl App {
         } else {
             if let Some((id, name)) = files {
                 // This PC's own name, for the left panel.
-                *view.lock().unwrap() = call(Op::View).ok();
+                *view.lock().unwrap() = call(Op::View { quiet: false }).ok();
                 a.show_files(&cc.egui_ctx, &id, &name);
                 a.only_files = Some(name);
             }
+            #[cfg(windows)]
+            if a.only_files.is_none() {
+                use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
+                if let Ok(RawWindowHandle::Win32(h)) = cc.window_handle().map(|h| h.as_raw()) {
+                    crate::tray::start(h.hwnd.get(), hidden);
+                    a.tray = true;
+                }
+            }
+            let _ = hidden;
+            let main = a.only_files.is_none();
             let (ctx, silent) = (cc.egui_ctx.clone(), a.silent.clone());
             std::thread::spawn(move || {
                 loop {
-                    let v: Result<View> = call(Op::View);
+                    #[cfg(windows)]
+                    let quiet = main && crate::tray::hidden();
+                    #[cfg(not(windows))]
+                    let quiet = !main;
+                    let v: Result<View> = call(Op::View { quiet });
+                    if let (true, Ok(v)) = (main, &v) {
+                        // The installer would close this program anyway; it comes back the way it was.
+                        if v.update_state == "installing" {
+                            os::reopen_after_update(quiet);
+                            #[cfg(windows)]
+                            crate::tray::leave();
+                        }
+                        #[cfg(windows)]
+                        crate::tray::guests(&v.guests);
+                    }
                     let mut s = silent.lock().unwrap();
                     *s = v.as_ref().err().map(|e| (s.as_ref().map_or_else(std::time::Instant::now, |s| s.0), format!("{e:#}")));
                     drop(s);
@@ -254,6 +286,7 @@ impl App {
             stay: true,
             version: crate::update::VERSION.into(),
             update: None,
+            guests: if d.contains("guest") { vec!["LAPTOP-1".into()] } else { vec![] },
             update_state: if d.contains("checking") { "checking" } else { "latest" }.into(),
         });
     }
@@ -519,8 +552,9 @@ impl App {
         let w = ui.available_width();
         let h = 64.0;
         let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+        let guests = if p.is_none() { self.view.lock().unwrap().as_ref().map(|v| v.guests.join(", ")).unwrap_or_default() } else { String::new() };
         let (label, col, full) = match p.map(|p| p.status) {
-            None => (self.t("Acest PC", "This PC"), l.mu, false),
+            None => (self.t("Acest PC", "This PC"), if guests.is_empty() { l.mu } else { l.sl }, !guests.is_empty()),
             Some(Status::On) => (self.t("Pornit", "On"), l.ok, true),
             Some(Status::Waking) => (self.t("Se trezește...", "Waking up..."), l.sl, true),
             Some(Status::Sleep) => (self.t("În sleep", "Asleep"), l.sl, false),
@@ -537,6 +571,9 @@ impl App {
             ui.painter().circle_stroke(Pos2::new(x, mid), 4.5, Stroke::new(2.0, col));
         }
         let mut s = label.to_string();
+        if !guests.is_empty() {
+            s += &format!(", {} {guests}", self.t("conectat acum:", "connected now:"));
+        }
         if p.is_some_and(|p| p.relay) {
             s += self.t(", prin releu", ", via relay");
         }
@@ -793,6 +830,7 @@ impl App {
 
 fn open(id: String, name: String) -> Result<()> {
     let o: Opened = call(Op::Open { id: id.clone() })?;
+    os::prepare_engine_viewer();
     std::process::Command::new(os::engine()).args(["--connect", &format!("127.0.0.1:{}", o.port), "--password", &o.password]).spawn()?;
     // Lives as long as the desktop window, even if this one is closed.
     std::process::Command::new(std::env::current_exe()?).args(["session", &o.port.to_string(), &id, &name]).spawn()?;
@@ -818,12 +856,10 @@ impl eframe::App for App {
         vis.widgets.inactive.bg_stroke = Stroke::new(1.0, l.mu);
         ctx.set_visuals(vis);
         egui::Panel::top("head").frame(Frame::new().fill(l.sf).inner_margin(Margin::symmetric(0, 6))).show(ui, |ui| self.header(ui, &l));
-        if !self.reopening && self.view.lock().unwrap().as_ref().is_some_and(|v| v.update_state == "installing") {
-            // The installer closes this window; the main one comes back at the end.
-            self.reopening = true;
-            if self.only_files.is_none() {
-                os::reopen_after_update();
-            }
+        #[cfg(windows)]
+        if self.tray && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            crate::tray::hide();
         }
         for f in &mut self.files {
             f.results();

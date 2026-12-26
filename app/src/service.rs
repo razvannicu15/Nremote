@@ -210,6 +210,7 @@ pub fn stop(delete: bool) -> Result<()> {
     if delete {
         s.delete()?;
         let _ = os::quiet("netsh", &["advfirewall", "firewall", "delete", "rule", "name=Nremote"]);
+        let _ = os::quiet("netsh", &["advfirewall", "firewall", "delete", "rule", "name=Nremote engine"]);
     }
     Ok(())
 }

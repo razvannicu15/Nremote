@@ -25,6 +25,8 @@ function Shot($name) {
 }
 $log = { Get-Content "$main\nremote.log" -ErrorAction SilentlyContinue }
 try {
+  # As on a normal PC: these machines come with the firewall off.
+  Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
   # Not -Wait: that also waits for everything the installer leaves running.
   $p = Start-Process installer\out\Nremote-setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /LOG=$PWD\setup.log" -PassThru
   if (-not $p.WaitForExit(240000)) { throw 'the installer hangs' }
@@ -71,8 +73,13 @@ try {
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern System.IntPtr FindWindowW(string c, string t);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
+[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.IntPtr e);
+[DllImport("user32.dll")] public static extern bool PostMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
 [DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
 '@
+  $desk = [N.W]::FindWindowW($null, 'Laptop ASUS - Nremote')
+  # A key press lets a background program change the front window.
+  [N.W]::keybd_event(0x12, 0, 0, 0); $null = [N.W]::SetForegroundWindow($desk); [N.W]::keybd_event(0x12, 0, 2, 0); Start-Sleep 2; Shot 'desktop'
   $btn = [N.W]::FindWindowW('NremoteFiles', $null)
   if ($btn -eq [IntPtr]::Zero -or -not [N.W]::IsWindowVisible($btn)) { throw 'no Files button on the desktop window' }
   $null = [N.W]::SendMessageW($btn, 0x202, 0, 0)
@@ -89,6 +96,12 @@ try {
   & powercfg /requests | Out-Host
   Get-Process rustdesk | Select-Object Id, SessionId, MainWindowTitle | Out-Host
 
+  $out = Get-NetTCPConnection -OwningProcess (Get-Process rustdesk).Id -ErrorAction SilentlyContinue | Where-Object { $_.State -eq 'Established' -and $_.RemoteAddress -notin '127.0.0.1', '::1' }
+  if ($out) { $out | Out-Host; throw 'the engine talks to the internet' }
+  if ((Get-NetFirewallRule -DisplayName 'Nremote engine').Count -ne 2) { throw 'firewall rules' }
+  'OK  the engine talks to nobody but Nremote'
+  if (((& $a).guests -join ',')) -ne 'AL-DOILEA') { throw "guests: $((& $a).guests)" }
+  'OK  this PC knows who is on its desktop'
   "windows: $((Get-Process rustdesk | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle) -join ' | ')"
 
   # --- files, through the link, there and back
@@ -112,6 +125,24 @@ try {
   $null = Ctl $main 47823 @{op = 'rename'; id = $(& $a).peers[0].id; name = 'Garaj șț'}
   $null = Until 'a new name shows on both' 20 { (& $a).peers[0].name -eq 'Garaj șț' -and (& $b).name -eq 'Garaj șț' }
 
+  # Closing the desktop leaves nothing of the engine on screen.
+  $null = [N.W]::PostMessageW($desk, 0x10, 0, 0)
+  Start-Sleep 6; Shot 'closed'
+  $left = @(Get-Process rustdesk | Where-Object MainWindowTitle)
+  if ($left) { throw "still on screen: $($left.MainWindowTitle)" }
+  'OK  closing the desktop leaves no RustDesk window'
+  # The X keeps the program near the clock; starting it again shows the window.
+  $m = [N.W]::FindWindowW($null, 'Nremote')
+  $null = [N.W]::PostMessageW($m, 0x10, 0, 0); Start-Sleep 3
+  if ([N.W]::IsWindowVisible($m) -or [N.W]::FindWindowW('NremoteTray', $null) -eq [IntPtr]::Zero) { throw 'X should hide the window' }
+  Start-Process $exe; Start-Sleep 4
+  if (-not [N.W]::IsWindowVisible($m)) { throw 'the window did not come back' }
+  $null = [N.W]::PostMessageW($m, 0x10, 0, 0); Start-Sleep 2
+  'OK  X hides near the clock, a new start brings the window back'
+  # A desktop again, for what follows.
+  Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--connect 127.0.0.1:$($o.port) --password $($o.password)"
+  Start-Process $exe "session $($o.port) $id `"Laptop ASUS`""; Start-Sleep 15
+
   $null = Until 'no RustDesk icon near the clock' 15 { -not (Get-CimInstance Win32_Process -Filter "Name='rustdesk.exe'" | Where-Object CommandLine -match '--tray') }
   if (-not (Get-NetTCPConnection -RemotePort 21118 -State Established -ErrorAction SilentlyContinue)) { throw 'desktop closed too' }
   $null = Ctl $main 47823 @{op = 'stay'; on = $true}; if (-not (& $a).stay) { throw 'stay' }
@@ -134,6 +165,8 @@ try {
   # --- updates, from a pretend noraz.ro
   Get-Process rustdesk -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | Stop-Process -Force
   Get-Process Nremote | Where-Object SessionId -ne 0 | Stop-Process -Force
+  Start-Process $exe 'tray'; Start-Sleep 5
+  if ((Get-Process Nremote).MainWindowTitle -contains 'Nremote') { throw 'tray start must be hidden' }
   $www = "$env:RUNNER_TEMP\www"; New-Item -ItemType Directory -Force $www | Out-Null
   $srv = Start-Process python "installer\fake_site.py `"$www`"" -PassThru -NoNewWindow
   function Offer($file, $build, [switch]$Spoil) {
@@ -162,6 +195,7 @@ try {
   $null = Ctl $main 47823 @{op = 'update'}
   $null = Until 'good update installs at once from the button' 150 { (& $log) -match 'installing 9.9.900003' -and (& $log)[-1] -match 'works' }
   Remove-Item "$www\version.json", "$main\update-site.txt"
+  $null = Until 'the icon near the clock is back after the update' 60 { [N.W]::FindWindowW('NremoteTray', $null) -ne [IntPtr]::Zero }
   $null = Until 'and everything runs' 60 { (Get-Service Nremote).Status -eq 'Running' -and (& $a).code -and -not (Test-Path "$main\pending.json") }
   if (-not ((icacls "$main\ui.key") -match 'runneradmin')) { throw 'the user lost access to the window' }
   $srv | Stop-Process

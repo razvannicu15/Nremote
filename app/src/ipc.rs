@@ -22,7 +22,11 @@ pub const TOKEN: &str = "ui.key";
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(tag = "op", rename_all = "lowercase")]
 pub enum Op {
-    View,
+    /// `quiet`: from the icon near the clock, no window is open.
+    View {
+        #[serde(default)]
+        quiet: bool,
+    },
     Open { id: String },
     Wake { id: String },
     Peek { code: String },
@@ -78,8 +82,10 @@ pub async fn serve(node: Arc<Node>, port: u16, key: String) -> Result<()> {
 
 async fn run(n: &Arc<Node>, op: Op) -> Result<Value> {
     Ok(match op {
-        Op::View => {
-            *n.window.lock().unwrap() = Some(std::time::Instant::now());
+        Op::View { quiet } => {
+            if !quiet {
+                *n.window.lock().unwrap() = Some(std::time::Instant::now());
+            }
             serde_json::to_value(n.view())?
         }
         Op::Open { id } => serde_json::to_value(n.open(&id).await?)?,

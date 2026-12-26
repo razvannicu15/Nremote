@@ -26,6 +26,10 @@ RestartApplications=no
 Source: "Nremote.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Engine}"; DestDir: "{tmp}"; DestName: "engine.exe"; Flags: deleteafterinstall
 
+[Registry]
+; At sign-in, only the icon near the clock.
+Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Nremote"; ValueData: """{app}\Nremote.exe"" tray"; Flags: uninsdeletevalue
+
 [Icons]
 Name: "{autoprograms}\Nremote"; Filename: "{app}\Nremote.exe"
 Name: "{autodesktop}\Nremote"; Filename: "{app}\Nremote.exe"
@@ -62,6 +66,10 @@ var
   V: String;
   I, R: Integer;
 begin
+  { The engine never talks to the network, not even to its makers: only to Nremote, on this PC. }
+  Exec('netsh', 'advfirewall firewall delete rule name="Nremote engine"', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Exec('netsh', 'advfirewall firewall add rule name="Nremote engine" dir=out action=block program="' + EngineExe + '"', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Exec('netsh', 'advfirewall firewall add rule name="Nremote engine" dir=in action=block program="' + EngineExe + '"', '', SW_HIDE, ewWaitUntilTerminated, R);
   if GetVersionNumbersString(EngineExe, V) and (Pos('{#EngineVersion}', V) = 1) then
     Exit;
   WizardForm.StatusLabel.Caption := 'Se instalează motorul de desktop...';
