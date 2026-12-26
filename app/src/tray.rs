@@ -117,6 +117,7 @@ pub fn start(main: isize, hidden: bool) {
         let h = CreateWindowExW(WS_EX_TOOLWINDOW, class.as_ptr(), null(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), wc.hInstance, null());
         TRAY.store(h as isize, Ordering::SeqCst);
         icon(h, NIM_ADD, false);
+        crate::session::keep_engine_out_of_sight();
         SetTimer(h, 1, 150, None);
         let mut m: MSG = std::mem::zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {

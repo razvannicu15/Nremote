@@ -13,7 +13,7 @@ use windows_sys::{
     Win32::{
         Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{Dwm::*, Gdi::*},
-        System::{LibraryLoader::GetModuleHandleW, Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess}},
+        System::{LibraryLoader::GetModuleHandleW, Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess}},
         UI::{Accessibility::{HWINEVENTHOOK, SetWinEventHook}, HiDpi::*, WindowsAndMessaging::*},
     },
     core::BOOL,
@@ -92,6 +92,42 @@ unsafe extern "system" fn hook(_: HWINEVENTHOOK, e: u32, h: HWND, obj: i32, _: i
             NEWS.store(true, Ordering::Relaxed);
         }
         _ => {}
+    }
+}
+
+/// Many programs share that window class: only the engine's are meant.
+fn is_engine(h: HWND) -> bool {
+    unsafe {
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid_of(h));
+        if p.is_null() {
+            return false;
+        }
+        let (mut b, mut n) = ([0u16; 512], 512u32);
+        let ok = QueryFullProcessImageNameW(p, 0, b.as_mut_ptr(), &mut n) != 0;
+        CloseHandle(p);
+        ok && String::from_utf16_lossy(&b[..n as usize]).to_lowercase().ends_with("\\rustdesk\\rustdesk.exe")
+    }
+}
+
+unsafe extern "system" fn home_hook(_: HWINEVENTHOOK, _: u32, h: HWND, obj: i32, _: i32, _: u32, _: u32) {
+    if obj == 0 && !h.is_null() && class_of(h) == HOME && is_engine(h) {
+        ghost(h, true);
+    }
+}
+
+unsafe extern "system" fn any_home(h: HWND, _: LPARAM) -> BOOL {
+    if class_of(h) == HOME && is_engine(h) {
+        ghost(h, true);
+    }
+    1
+}
+
+/// From the icon near the clock, all the time: the engine's main window and the one
+/// that it shows on a PC someone is connected to. The thread must handle messages.
+pub fn keep_engine_out_of_sight() {
+    unsafe {
+        SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, null_mut(), Some(home_hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        EnumWindows(Some(any_home), 0);
     }
 }
 

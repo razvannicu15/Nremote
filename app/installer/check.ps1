@@ -80,6 +80,9 @@ public delegate bool Each(System.IntPtr h, System.IntPtr p);
 [DllImport("user32.dll")] static extern bool EnumWindows(Each f, System.IntPtr p);
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowTextW(System.IntPtr h, System.Text.StringBuilder s, int n);
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassNameW(System.IntPtr h, System.Text.StringBuilder s, int n);
+[StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; }
+[DllImport("user32.dll")] static extern bool GetWindowRect(System.IntPtr h, out R r);
+[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint p);
 [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(System.IntPtr h, out uint k, out byte a, out uint f);
 // What a user could see of the engine besides desktops: every look at the screen for a while.
 public static string Seen(int ms) {
@@ -94,7 +97,8 @@ public static string Seen(int ms) {
       var t = new System.Text.StringBuilder(256); GetWindowTextW(h, t, 256); var s = t.ToString();
       if (s.Contains("Remote Desktop") || s.EndsWith(" - Nremote")) return true;
       uint k, f; byte a; if (GetLayeredWindowAttributes(h, out k, out a, out f) && a == 0) return true;
-      var key = n + " [" + s + "]"; int v; found.TryGetValue(key, out v); found[key] = v + 1; return true;
+      R q; GetWindowRect(h, out q); uint pid; GetWindowThreadProcessId(h, out pid);
+      var key = n + " [" + s + "] pid " + pid + " " + q.l + "," + q.t + "," + q.r + "," + q.b; int v; found.TryGetValue(key, out v); found[key] = v + 1; return true;
     }, System.IntPtr.Zero);
     System.Threading.Thread.Sleep(2);
   }
@@ -113,6 +117,7 @@ public static string Seen(int ms) {
   Get-Process Nremote | Where-Object MainWindowTitle -match '^Laptop ASUS - Fi' | Stop-Process
   # The engine's own transfer, as from its menu.
   Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--file-transfer 127.0.0.1:$($o.port) --password $($o.password)"
+  Get-CimInstance Win32_Process -Filter "Name='rustdesk.exe'" | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)" -replace '--password.*' }
   $seen = [N.W]::Seen(6000); "file transfer: $seen"; if ($seen -match 'SEEN') { throw 'their file transfer flashes' }
   $null = Until "the engine's own transfer opens ours instead" 40 { (Get-Process Nremote).MainWindowTitle -match '^Laptop ASUS - Fi' }
   Start-Sleep 3
