@@ -77,10 +77,10 @@ try {
 [DllImport("user32.dll")] public static extern bool PostMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
 [DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
 '@
-  $desk = [N.W]::FindWindowW($null, 'Laptop ASUS - Nremote')
+  $desk = [N.W]::FindWindowW([NullString]::Value, 'Laptop ASUS - Nremote')
   # A key press lets a background program change the front window.
   [N.W]::keybd_event(0x12, 0, 0, 0); $null = [N.W]::SetForegroundWindow($desk); [N.W]::keybd_event(0x12, 0, 2, 0); Start-Sleep 2; Shot 'desktop'
-  $btn = [N.W]::FindWindowW('NremoteFiles', $null)
+  $btn = [N.W]::FindWindowW('NremoteFiles', [NullString]::Value)
   if ($btn -eq [IntPtr]::Zero -or -not [N.W]::IsWindowVisible($btn)) { throw 'no Files button on the desktop window' }
   $null = [N.W]::SendMessageW($btn, 0x202, 0, 0)
   $null = Until 'the button opens the files of that PC' 20 { (Get-Process Nremote).MainWindowTitle -match '^Laptop ASUS - Fi' }
@@ -100,7 +100,7 @@ try {
   if ($out) { $out | Out-Host; throw 'the engine talks to the internet' }
   if ((Get-NetFirewallRule -DisplayName 'Nremote engine').Count -ne 2) { throw 'firewall rules' }
   'OK  the engine talks to nobody but Nremote'
-  if (((& $a).guests -join ',')) -ne 'AL-DOILEA') { throw "guests: $((& $a).guests)" }
+  if (((& $a).guests -join ',') -ne 'AL-DOILEA') { throw "guests: $((& $a).guests)" }
   'OK  this PC knows who is on its desktop'
   "windows: $((Get-Process rustdesk | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle) -join ' | ')"
 
@@ -132,9 +132,9 @@ try {
   if ($left) { throw "still on screen: $($left.MainWindowTitle)" }
   'OK  closing the desktop leaves no RustDesk window'
   # The X keeps the program near the clock; starting it again shows the window.
-  $m = [N.W]::FindWindowW($null, 'Nremote')
+  $m = [N.W]::FindWindowW([NullString]::Value, 'Nremote')
   $null = [N.W]::PostMessageW($m, 0x10, 0, 0); Start-Sleep 3
-  if ([N.W]::IsWindowVisible($m) -or [N.W]::FindWindowW('NremoteTray', $null) -eq [IntPtr]::Zero) { throw 'X should hide the window' }
+  if ([N.W]::IsWindowVisible($m) -or [N.W]::FindWindowW('NremoteTray', [NullString]::Value) -eq [IntPtr]::Zero) { throw 'X should hide the window' }
   Start-Process $exe; Start-Sleep 4
   if (-not [N.W]::IsWindowVisible($m)) { throw 'the window did not come back' }
   $null = [N.W]::PostMessageW($m, 0x10, 0, 0); Start-Sleep 2
@@ -195,7 +195,7 @@ try {
   $null = Ctl $main 47823 @{op = 'update'}
   $null = Until 'good update installs at once from the button' 150 { (& $log) -match 'installing 9.9.900003' -and (& $log)[-1] -match 'works' }
   Remove-Item "$www\version.json", "$main\update-site.txt"
-  $null = Until 'the icon near the clock is back after the update' 60 { [N.W]::FindWindowW('NremoteTray', $null) -ne [IntPtr]::Zero }
+  $null = Until 'the icon near the clock is back after the update' 60 { [N.W]::FindWindowW('NremoteTray', [NullString]::Value) -ne [IntPtr]::Zero }
   $null = Until 'and everything runs' 60 { (Get-Service Nremote).Status -eq 'Running' -and (& $a).code -and -not (Test-Path "$main\pending.json") }
   if (-not ((icacls "$main\ui.key") -match 'runneradmin')) { throw 'the user lost access to the window' }
   $srv | Stop-Process
