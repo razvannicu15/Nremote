@@ -153,6 +153,36 @@ fn on_mains() -> bool {
 #[cfg(not(windows))]
 fn request_awake(_: bool, _: bool) {}
 
+#[cfg(windows)]
+pub fn message(s: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+    let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    unsafe { MessageBoxW(std::ptr::null_mut(), w(s).as_ptr(), w("Nremote").as_ptr(), MB_OK | MB_ICONERROR) };
+}
+#[cfg(not(windows))]
+pub fn message(s: &str) {
+    eprintln!("{s}");
+}
+
+/// The engine shows its own icon near the clock, also at every connection.
+/// Only Nremote should be seen, so that part (and nothing else) is closed.
+pub fn hide_engine_icon() {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    std::thread::spawn(|| {
+        let mut s = System::new();
+        let what = ProcessRefreshKind::nothing().with_cmd(UpdateKind::OnlyIfNotSet);
+        loop {
+            s.refresh_processes_specifics(ProcessesToUpdate::All, true, what);
+            for p in s.processes().values() {
+                if p.name().eq_ignore_ascii_case("rustdesk.exe") && p.cmd().iter().any(|a| a == "--tray") {
+                    p.kill();
+                }
+            }
+            std::thread::sleep(Duration::from_secs(4));
+        }
+    });
+}
+
 /// The engine answers only to this PC itself, with a long password; nothing
 /// goes through its makers' servers.
 pub fn set_up_engine(password: &str) -> Result<()> {

@@ -46,7 +46,18 @@ try {
   if ((& $a).code -or (& $b).code) { throw 'the code must be gone' }
   "relay: $((& $a).peers[0].relay)"
 
-  Start-Process $exe; Start-Sleep 8; Shot 'window'
+  $gfx = "$env:APPDATA\Nremote\graphics.txt"
+  foreach ($way in 0, 1, 2) {
+    Remove-Item $gfx -ErrorAction SilentlyContinue
+    $env:NREMOTE_WAY = "$way"; $w = Start-Process $exe -PassThru; Start-Sleep 9; Shot "window$way"
+    "way ${way}: $(Get-Content $gfx -ErrorAction SilentlyContinue)"
+    Get-Process Nremote | Where-Object { $_.MainWindowTitle } | Stop-Process
+  }
+  Remove-Item Env:NREMOTE_WAY
+  # As if a graphics driver had crashed the last time.
+  Set-Content $gfx '0 started'; Start-Process $exe; Start-Sleep 9; Shot 'window'
+  if ((Get-Content $gfx) -notmatch '1 ok') { throw "after a crash: $(Get-Content $gfx)" }
+  'OK  the window opens another way after a crash'
   # From the second PC to the desktop of the first, through the link.
   $id = (& $b).peers[0].id
   $o = Ctl $two 47900 @{op = 'open'; id = $id}
@@ -58,6 +69,8 @@ try {
   & powercfg /requests | Out-Host
   Get-Process rustdesk | Select-Object Id, SessionId, MainWindowTitle | Out-Host
 
+  $null = Until 'no RustDesk icon near the clock' 15 { -not (Get-CimInstance Win32_Process -Filter "Name='rustdesk.exe'" | Where-Object CommandLine -match '--tray') }
+  if (-not (Get-NetTCPConnection -RemotePort 21118 -State Established -ErrorAction SilentlyContinue)) { throw 'desktop closed too' }
   $null = Ctl $main 47823 @{op = 'stay'; on = $true}; if (-not (& $a).stay) { throw 'stay' }
   $null = Ctl $main 47823 @{op = 'stay'; on = $false}
   $null = Ctl $main 47823 @{op = 'wake'; id = (& $a).peers[0].id}

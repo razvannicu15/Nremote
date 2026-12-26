@@ -85,6 +85,7 @@ fn serve() -> Result<()> {
             }
         };
         engine(node.clone());
+        os::hide_engine_icon();
         while let Some(e) = rx.recv().await {
             match e {
                 Event::Stop => return Ok(()),

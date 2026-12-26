@@ -82,6 +82,10 @@ struct App {
     screen: Screen,
     view: Arc<Mutex<Option<View>>>,
     demo: bool,
+    way: usize,
+    frames: u32,
+    /// Why the service doesn't answer, and since when.
+    silent: Arc<Mutex<Option<(std::time::Instant, String)>>>,
     code: String,
     /// The PC behind the code, waiting for a yes.
     found: Option<String>,
@@ -97,31 +101,98 @@ fn call<T: serde::de::DeserializeOwned>(op: Op) -> Result<T> {
     ipc::call(&os::data_dir(), ipc::PORT, op)
 }
 
+/// Ways to draw the window, best first: the graphics card, Windows' own
+/// software drawing (works without any driver), then OpenGL.
+const WAYS: usize = 3;
+
+fn note_file() -> PathBuf {
+    Prefs::file().with_file_name("graphics.txt")
+}
+
+fn note(s: &str) {
+    let f = note_file();
+    let _ = std::fs::create_dir_all(f.parent().unwrap());
+    let _ = std::fs::write(f, s);
+}
+
+/// The way that worked last time; the next one if the last try never got to
+/// show anything (a crash in a graphics driver ends the program without a word).
+fn first_way(note: &str) -> usize {
+    let mut w = note.split_whitespace();
+    match (w.next().and_then(|n| n.parse::<usize>().ok()), w.next()) {
+        (Some(n), Some("ok")) => n % WAYS,
+        (Some(n), _) => (n + 1) % WAYS,
+        _ => 0,
+    }
+}
+
 pub fn run(demo: Option<String>) -> Result<()> {
+    let forced = std::env::var("NREMOTE_WAY").ok().and_then(|n| n.parse::<usize>().ok());
+    let way = forced.unwrap_or_else(|| first_way(&std::fs::read_to_string(note_file()).unwrap_or_default())) % WAYS;
+    let tried: usize = std::env::var("NREMOTE_TRIED").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+    note(&format!("{way} started"));
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| window(demo, way)));
+    let e = match r {
+        Ok(Ok(())) => return Ok(()),
+        Ok(Err(e)) => format!("{e:#}"),
+        Err(p) => p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_else(|| "panic".into()),
+    };
+    // A window system can only be started once in a program, so a new one goes on.
+    if tried + 1 < WAYS {
+        std::process::Command::new(std::env::current_exe()?)
+            .args(std::env::args_os().skip(1))
+            .env("NREMOTE_WAY", ((way + 1) % WAYS).to_string())
+            .env("NREMOTE_TRIED", (tried + 1).to_string())
+            .spawn()?;
+        return Ok(());
+    }
+    os::message(&format!("Fereastra Nremote nu s-a putut deschide.\nThe Nremote window couldn't open.\n\n{e}"));
+    anyhow::bail!("{e}")
+}
+
+fn window(demo: Option<String>, way: usize) -> Result<()> {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png"))?;
-    let o = eframe::NativeOptions {
+    #[allow(unused_mut)]
+    let mut o = eframe::NativeOptions {
         viewport: ViewportBuilder::default().with_title("Nremote").with_inner_size([940.0, 640.0]).with_min_inner_size([520.0, 420.0]).with_icon(icon),
-        #[cfg(windows)]
-        renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
-    eframe::run_native("Nremote", o, Box::new(move |cc| Ok(Box::new(App::new(cc, demo))))).map_err(|e| anyhow::anyhow!("{e}"))
+    #[cfg(windows)]
+    if way == 2 {
+        o.renderer = eframe::Renderer::Glow;
+    } else {
+        use eframe::{egui_wgpu::WgpuSetup, wgpu};
+        o.renderer = eframe::Renderer::Wgpu;
+        if let WgpuSetup::CreateNew(c) = &mut o.wgpu_options.wgpu_setup {
+            c.instance_descriptor.backends = wgpu::Backends::DX12;
+            c.power_preference = wgpu::PowerPreference::LowPower;
+            if way == 1 {
+                c.native_adapter_selector = Some(Arc::new(|all, _| {
+                    all.iter().find(|a| a.get_info().device_type == wgpu::DeviceType::Cpu).cloned().ok_or_else(|| "no software drawing".into())
+                }));
+            }
+        }
+    }
+    eframe::run_native("Nremote", o, Box::new(move |cc| Ok(Box::new(App::new(cc, demo, way))))).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext, demo: Option<String>) -> Self {
+    fn new(cc: &eframe::CreationContext, demo: Option<String>, way: usize) -> Self {
         fonts(&cc.egui_ctx);
         let view = Arc::new(Mutex::new(None));
         let (tx, rx) = mpsc::channel();
-        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, tx, rx };
+        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), way, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, tx, rx };
         if let Some(d) = demo {
             a.set_demo(&d);
         } else {
-            let ctx = cc.egui_ctx.clone();
+            let (ctx, silent) = (cc.egui_ctx.clone(), a.silent.clone());
             std::thread::spawn(move || {
                 loop {
-                    let v: Option<View> = call(Op::View).ok();
-                    *view.lock().unwrap() = v;
+                    let v: Result<View> = call(Op::View);
+                    let mut s = silent.lock().unwrap();
+                    *s = v.as_ref().err().map(|e| (s.as_ref().map_or_else(std::time::Instant::now, |s| s.0), format!("{e:#}")));
+                    drop(s);
+                    *view.lock().unwrap() = v.ok();
                     ctx.request_repaint();
                     std::thread::sleep(Duration::from_millis(900));
                 }
@@ -608,6 +679,10 @@ fn open(id: String) -> Result<()> {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         self.results();
+        self.frames += 1;
+        if self.frames == 3 {
+            note(&format!("{} ok", self.way));
+        }
         let l = if self.prefs.dark { DARK } else { LIGHT };
         let ctx = ui.ctx().clone();
         let mut vis = if self.prefs.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
@@ -623,7 +698,15 @@ impl eframe::App for App {
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match v {
                 None => {
                     ui.add_space(80.0);
-                    ui.vertical_centered(|ui| ui.label(RichText::new(self.t("Se pornește...", "Starting...")).font(text(15.0)).color(l.mu)));
+                    ui.vertical_centered(|ui| {
+                        let why = self.silent.lock().unwrap().as_ref().filter(|s| s.0.elapsed().as_secs() > 15).map(|s| s.1.clone());
+                        let m = if why.is_some() { self.t("Serviciul Nremote nu răspunde.", "The Nremote service doesn't answer.") } else { self.t("Se pornește...", "Starting...") };
+                        ui.label(RichText::new(m).font(text(15.0)).color(l.mu));
+                        if let Some(w) = why {
+                            ui.add_space(8.0);
+                            ui.label(RichText::new(w).font(text(13.0)).color(l.mu));
+                        }
+                    });
                 }
                 Some(v) => match self.screen {
                     Screen::List => self.list(ui, &l, &v),
@@ -632,5 +715,14 @@ impl eframe::App for App {
                 },
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn moves_on_after_a_silent_crash() {
+        let f = super::first_way;
+        assert_eq!([f(""), f("0 ok"), f("0 started"), f("1 ok"), f("1 started"), f("2 started"), f("?")], [0, 0, 1, 1, 2, 0, 0]);
     }
 }
