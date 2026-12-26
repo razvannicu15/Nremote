@@ -1,0 +1,40 @@
+name: nettest
+on:
+  push:
+    branches: [main]
+    paths: [nettest/**, .github/workflows/nettest.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: nettest
+        shell: bash
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Two copies talk to each other
+        run: |
+          exe=$(find target -name nremote-test.exe -path '*release*' | head -1)
+          cp "$exe" nremote-test.exe
+          ./nremote-test.exe wait TESTA-BCDE$((RANDOM % 8 + 2)) > wait.txt 2>&1 &
+          for i in $(seq 40); do grep -q "Codul acestui PC" wait.txt && break; sleep 1; done
+          code=$(grep -o 'TESTA-BCDE[0-9]' wait.txt | head -1)
+          sleep 5
+          ./nremote-test.exe connect "$code" | tee out.txt
+          cat wait.txt
+          grep -q "Mbit/s" out.txt
+          taskkill //F //IM nremote-test.exe || true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view test >/dev/null 2>&1 || gh release create test --prerelease --title "Test de conexiune" --notes "Program de test pentru legătura dintre două PC-uri."
+          gh release upload test nremote-test.exe --clobber

@@ -1,0 +1,15 @@
+[package]
+name = "nremote-test"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+iroh = "1.7.0"
+mac_address = "1.2.2"
+sha2 = "0.11.3"
+tokio = { version = "1.55.0", features = ["full"] }
+
+[profile.release]
+strip = true
+lto = "thin"
