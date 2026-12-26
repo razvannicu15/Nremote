@@ -63,6 +63,23 @@ fn parse_mac(s: &str) -> Option<[u8; 6]> {
     v.try_into().ok()
 }
 
+/// Lets the network cards wake this PC (the Windows side; the BIOS has its own
+/// switch). Says what each card answered.
+#[cfg(windows)]
+pub fn allow_wake() -> String {
+    const SCRIPT: &str = "Get-NetAdapter -Physical | ForEach-Object { \
+        $n = $_; \
+        $p = $n | Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue; \
+        if ($p -and $p.WakeOnMagicPacket -eq 'Disabled') { $n | Set-NetAdapterPowerManagement -WakeOnMagicPacket Enabled -ErrorAction SilentlyContinue }; \
+        powercfg /deviceenablewake $n.InterfaceDescription | Out-Null; \
+        $p = $n | Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue; \
+        $n.InterfaceDescription + ' [' + $n.PhysicalMediaType + ', ' + $n.Status + '] ' + $p.WakeOnMagicPacket }";
+    match quiet("powershell", &["-NoProfile", "-NonInteractive", "-Command", SCRIPT]) {
+        Ok(o) => String::from_utf8_lossy(&o.stdout).trim().replace("\r\n", "; "),
+        Err(e) => e.to_string(),
+    }
+}
+
 /// Wake-on-LAN packet for each address, to the whole local network.
 pub fn wake(macs: &[String]) -> Result<()> {
     let probe = UdpSocket::bind("0.0.0.0:0")?;
@@ -116,12 +133,12 @@ pub fn lid(stay: bool, old: Option<u32>) -> Option<u32> {
 
 /// Keeps the PC on while someone works on it, or always on mains if so chosen.
 /// The request belongs to a thread, so it has one of its own.
-pub fn stay_awake(want: impl Fn() -> (bool, bool) + Send + 'static) {
+pub fn stay_awake(want: impl Fn() -> (bool, bool, bool) + Send + 'static) {
     std::thread::spawn(move || {
         let mut last = None;
         loop {
-            let (busy, stay) = want();
-            let now = (busy, stay && on_mains());
+            let (busy, stay, woke) = want();
+            let now = (busy, woke || stay && on_mains());
             if last != Some(now) {
                 request_awake(now.0, now.0 || now.1);
                 last = Some(now);

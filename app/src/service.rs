@@ -97,7 +97,7 @@ fn serve() -> Result<()> {
                     node.farewell(Status::Sleep).await;
                     let _ = done.send(());
                 }
-                Event::Wake => node.poke(),
+                Event::Wake => node.woke_up(),
             }
         }
         Ok(())
@@ -182,6 +182,7 @@ pub fn install(user: &str) -> Result<()> {
     os::quiet("netsh", &["advfirewall", "firewall", "add", "rule", "name=Nremote", "dir=in", "action=allow", "protocol=UDP", &format!("program={exe}")])?;
     // Nobody reaches the desktop engine from the network, only through Nremote.
     os::quiet("netsh", &["advfirewall", "firewall", "add", "rule", "name=Nremote", "dir=in", "action=block", "protocol=TCP", "localport=21118"])?;
+    os::log(&format!("wake-on-lan: {}", os::allow_wake()));
     s.start(&[] as &[&str]).context("service start")?;
     Ok(())
 }

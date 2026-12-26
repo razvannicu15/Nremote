@@ -74,7 +74,12 @@ try {
   $null = Ctl $main 47823 @{op = 'stay'; on = $true}; if (-not (& $a).stay) { throw 'stay' }
   $null = Ctl $main 47823 @{op = 'stay'; on = $false}
   $null = Ctl $main 47823 @{op = 'wake'; id = (& $a).peers[0].id}
-  Restart-Service Nremote
+  # The other PC goes away; a waiting desktop connection must get through once it is back.
+  Stop-Service Nremote; Start-Sleep 2
+  $tcp = [Net.Sockets.TcpClient]::new('127.0.0.1', $o.port); $tcp.ReceiveTimeout = 60000
+  Start-Sleep 5; Start-Service Nremote
+  if ($tcp.GetStream().ReadByte() -lt 0) { throw 'the waiting connection was dropped' }
+  'OK  a waiting desktop connection gets through when the PC is back'; $tcp.Close()
   $null = Until 'link comes back after a restart' 90 { (& $a).peers[0].status -eq 'on' }
   $null = Ctl $main 47823 @{op = 'remove'; id = (& $a).peers[0].id}
   $null = Until 'removed PC starts over with a code' 60 { (& $b).code -and -not (& $b).peers }

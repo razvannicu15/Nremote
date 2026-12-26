@@ -64,7 +64,7 @@ pub async fn start(dir: PathBuf, port: u16, engine_port: u16) -> Result<Arc<node
             os::log(&format!("local port: {e:#}"));
         }
     });
-    os::stay_awake(move || (b.guests.load(Ordering::SeqCst) > 0, b.st.lock().unwrap().stay));
+    os::stay_awake(move || (b.guests.load(Ordering::SeqCst) > 0, b.st.lock().unwrap().stay, b.just_woke()));
     Ok(n)
 }
 

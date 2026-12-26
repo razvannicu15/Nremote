@@ -76,6 +76,7 @@ pub struct Node {
     waking: Mutex<HashMap<EndpointId, Instant>>,
     doors: Mutex<HashMap<EndpointId, u16>>,
     changed: watch::Sender<u64>,
+    awake_until: Mutex<Option<Instant>>,
     /// Desktop connections other PCs have open to this one.
     pub guests: AtomicUsize,
     engine_port: u16,
@@ -126,6 +127,7 @@ impl Node {
             waking: Default::default(),
             doors: Default::default(),
             changed: watch::channel(0).0,
+            awake_until: Default::default(),
             guests: AtomicUsize::new(0),
             engine_port,
         });
@@ -467,10 +469,11 @@ impl Node {
         let n = self.clone();
         tokio::spawn(async move {
             while let Ok((mut tcp, _)) = l.accept().await {
-                let Some(c) = n.link(&id) else { continue };
+                let n = n.clone();
                 tokio::spawn(async move {
                     let r: Result<()> = async {
                         tcp.set_nodelay(true)?;
+                        let c = n.reach(id).await?;
                         let (mut tx, rx) = c.open_bi().await?;
                         tx.write_all(b"T").await?;
                         tokio::io::copy_bidirectional(&mut tcp, &mut tokio::io::join(rx, tx)).await?;
@@ -485,6 +488,32 @@ impl Node {
             n.doors.lock().unwrap().remove(&id);
         });
         Ok(Opened { port, password })
+    }
+
+    /// The link to a PC; if it sleeps, wakes it up and waits for it. So a desktop
+    /// window that keeps retrying brings the PC back by itself.
+    async fn reach(&self, id: EndpointId) -> Result<Connection> {
+        for i in 0..40 {
+            if let Some(c) = self.link(&id) {
+                return Ok(c);
+            }
+            let recent = self.waking.lock().unwrap().get(&id).is_some_and(|t| t.elapsed() < Duration::from_secs(8));
+            if !recent {
+                self.wake(&id.to_string()).await?;
+            }
+            sleep(Duration::from_millis(if i < 10 { 500 } else { 1000 })).await;
+        }
+        bail!("it doesn't wake up")
+    }
+
+    /// Someone woke this PC: time to connect before it falls asleep again.
+    pub fn woke_up(&self) {
+        *self.awake_until.lock().unwrap() = Some(Instant::now() + Duration::from_secs(300));
+        self.poke();
+    }
+
+    pub fn just_woke(&self) -> bool {
+        self.awake_until.lock().unwrap().is_some_and(|t| t > Instant::now())
     }
 
     /// Wake-on-LAN only works inside a network, so every PC that is on sends it too.
