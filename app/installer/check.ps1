@@ -62,12 +62,37 @@ try {
   $id = (& $b).peers[0].id
   $o = Ctl $two 47900 @{op = 'open'; id = $id}
   Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--connect 127.0.0.1:$($o.port) --password $($o.password)"
-  Start-Sleep 25; Shot 'desktop'
+  Start-Process $exe "dress $($o.port) `"Laptop ASUS`""
+  Start-Sleep 20; Shot 'desktop'
+  $null = Until 'the desktop window has our name' 20 { (Get-Process rustdesk).MainWindowTitle -contains 'Laptop ASUS - Nremote' }
   Get-NetTCPConnection -RemotePort $o.port -ErrorAction SilentlyContinue | Format-Table | Out-Host
   Get-NetTCPConnection -RemotePort 21118 -ErrorAction SilentlyContinue | Format-Table | Out-Host
   $null = Until 'desktop goes through Nremote' 20 { Get-NetTCPConnection -RemotePort 21118 -State Established -ErrorAction SilentlyContinue }
   & powercfg /requests | Out-Host
   Get-Process rustdesk | Select-Object Id, SessionId, MainWindowTitle | Out-Host
+
+  "windows: $((Get-Process rustdesk | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle) -join ' | ')"
+
+  # --- files, through the link, there and back
+  $f1 = "$env:RUNNER_TEMP\f1"; $f2 = "$env:RUNNER_TEMP\f2"; $f3 = "$env:RUNNER_TEMP\f3"
+  New-Item -ItemType Directory -Force "$f1\Dosar șț\gol", $f2, $f3 | Out-Null
+  $r = [byte[]]::new(150MB); [Random]::new(7).NextBytes($r); [IO.File]::WriteAllBytes("$f1\Dosar șț\mare.bin", $r)
+  1..300 | ForEach-Object { Set-Content "$f1\Dosar șț\mic $_.txt" "fișier $_" }
+  function Copy-Far($way, $src, $dst) {
+    $si = [Diagnostics.ProcessStartInfo]::new($exe); 'copy', $two, '47900', $id, $way, $src, 'Dosar șț', $dst | % { $si.ArgumentList.Add($_) }
+    $si.RedirectStandardOutput = $true; $si.RedirectStandardError = $true
+    $p = [Diagnostics.Process]::Start($si); if (-not $p.WaitForExit(120000)) { throw 'copy hangs' }
+    if ($p.ExitCode) { throw "copy: $($p.StandardError.ReadToEnd())" }; $p.StandardOutput.ReadToEnd().Trim()
+  }
+  "to the other PC: $(Copy-Far to $f1 $f2)"; "again, all identical: $(Copy-Far to $f1 $f2)"; "back: $(Copy-Far from $f2 $f3)"
+  $sum = { param($d) (Get-ChildItem $d -Recurse -File | Sort-Object FullName | Get-FileHash).Hash -join '' }
+  if ((& $sum $f1) -ne (& $sum $f3) -or -not (Test-Path "$f3\Dosar șț\gol")) { throw 'copied files differ' }
+  if (Get-ChildItem $f2, $f3 -Recurse -Filter *nremote-part) { throw 'leftovers' }
+  'OK  302 files there and back, identical'
+  $w = Start-Process $exe 'demo files' -PassThru; Start-Sleep 6; Shot 'files'; $w | Stop-Process
+
+  $null = Ctl $main 47823 @{op = 'rename'; id = $(& $a).peers[0].id; name = 'Garaj șț'}
+  $null = Until 'a new name shows on both' 20 { (& $a).peers[0].name -eq 'Garaj șț' -and (& $b).name -eq 'Garaj șț' }
 
   $null = Until 'no RustDesk icon near the clock' 15 { -not (Get-CimInstance Win32_Process -Filter "Name='rustdesk.exe'" | Where-Object CommandLine -match '--tray') }
   if (-not (Get-NetTCPConnection -RemotePort 21118 -State Established -ErrorAction SilentlyContinue)) { throw 'desktop closed too' }

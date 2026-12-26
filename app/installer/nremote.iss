@@ -87,6 +87,7 @@ begin
   DeleteFile(ExpandConstant('{commondesktop}\RustDesk.lnk'));
   DeleteFile(ExpandConstant('{commonstartup}\RustDesk Tray.lnk'));
   DelTree(ExpandConstant('{commonprograms}\RustDesk'), True, True, True);
+  RegWriteDWordValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\RustDesk', 'SystemComponent', 1);
   WizardForm.StatusLabel.Caption := 'Se pornește Nremote...';
   { An update runs as the system: the user allowed before stays. }
   Who := ExpandConstant('{username}');

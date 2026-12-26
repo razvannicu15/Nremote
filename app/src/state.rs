@@ -26,6 +26,9 @@ pub struct Member {
     pub rev: u64,
     #[serde(default)]
     pub removed: bool,
+    /// Named by the user; otherwise it follows the name in Windows.
+    #[serde(default)]
+    pub named: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -89,13 +92,15 @@ impl State {
         s.dir = dir;
         let id = s.key()?.public();
         match s.members.iter_mut().find(|m| m.id == id) {
-            Some(m) if m.name != name || m.macs != macs => {
-                m.name = name.into();
+            Some(m) if (m.name != name && !m.named) || m.macs != macs => {
+                if !m.named {
+                    m.name = name.into();
+                }
                 m.macs = macs;
                 m.rev += 1;
             }
             Some(_) => {}
-            None => s.members.push(Member { id, name: name.into(), macs, rev: 1, removed: false }),
+            None => s.members.push(Member { id, name: name.into(), macs, rev: 1, removed: false, named: false }),
         }
         s.refresh_code();
         s.save()?;
@@ -162,11 +167,21 @@ impl State {
     }
 
     /// Lists a PC (again); returns its entry.
-    pub fn add(&mut self, id: EndpointId, name: String, macs: Vec<String>, rev: u64) {
+    pub fn add(&mut self, id: EndpointId, name: String, macs: Vec<String>, rev: u64, named: bool) {
         let rev = self.find(&id).map_or(0, |m| m.rev).max(rev) + 1;
         self.members.retain(|m| m.id != id);
-        self.members.push(Member { id, name, macs, rev, removed: false });
+        self.members.push(Member { id, name, macs, rev, removed: false, named });
         self.refresh_code();
+    }
+
+    /// The new name goes to all PCs with the list. An empty one changes nothing.
+    pub fn rename(&mut self, id: &EndpointId, name: &str) {
+        let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(40).collect();
+        if let Some(m) = self.members.iter_mut().find(|m| m.id == *id && !name.is_empty() && m.name != name) {
+            m.name = name;
+            m.named = true;
+            m.rev += 1;
+        }
     }
 
     pub fn remove(&mut self, id: &EndpointId) {
@@ -258,7 +273,7 @@ mod tests {
 
     fn join(a: &mut State, b: &mut State) {
         let m = b.me().clone();
-        a.add(m.id, m.name, m.macs, m.rev);
+        a.add(m.id, m.name, m.macs, m.rev, m.named);
         b.merge(a.members.clone());
     }
 
@@ -304,6 +319,22 @@ mod tests {
         assert_eq!(b.id(), id);
         assert_ne!(b.code.as_ref().unwrap().text, code.text);
         assert_eq!((b.me().name.as_str(), b.me().rev), ("renamed", 2));
+    }
+
+    #[test]
+    fn new_name_reaches_everyone_and_stays() {
+        let (mut a, mut b) = (pc("a"), pc("b"));
+        join(&mut a, &mut b);
+        a.rename(&b.id(), "  Laptop   ASUS ");
+        b.merge(a.members.clone());
+        assert_eq!(b.me().name, "Laptop ASUS");
+        b.save().unwrap();
+        let b = State::load(b.dir.clone(), "b", vec!["01:02:03:04:05:06".into()]).unwrap();
+        assert_eq!(b.me().name, "Laptop ASUS");
+        let rev = b.me().rev;
+        a.merge(b.members.clone());
+        a.rename(&b.id(), " ");
+        assert_eq!(a.find(&b.id()).map(|m| (m.name.clone(), m.rev)), Some(("Laptop ASUS".into(), rev)));
     }
 
     #[test]

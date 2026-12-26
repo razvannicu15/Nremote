@@ -28,8 +28,11 @@ pub enum Op {
     Peek { code: String },
     Add { code: String },
     Remove { id: String },
+    Rename { id: String, name: String },
     Stay { on: bool },
     Update,
+    /// The rest of the connection goes to that PC's files (files.rs).
+    Files { id: String },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -52,7 +55,15 @@ pub async fn serve(node: Arc<Node>, port: u16, key: String) -> Result<()> {
             if !matches!(read.await, Ok(Ok(n)) if n > 0) {
                 return;
             }
-            let r = match serde_json::from_str::<Ask>(&line) {
+            let ask = serde_json::from_str::<Ask>(&line);
+            if let Ok(Ask { key: k, op: Op::Files { id } }) = &ask {
+                if *k == key {
+                    rx.get_mut().set_limit(u64::MAX);
+                    let _ = node.files(id, tokio::io::join(rx, tx)).await;
+                    return;
+                }
+            }
+            let r = match ask {
                 Ok(a) if a.key == key => run(&node, a.op).await,
                 _ => Err(anyhow!("refused")),
             };
@@ -75,10 +86,20 @@ async fn run(n: &Arc<Node>, op: Op) -> Result<Value> {
         Op::Wake { id } => json!(n.wake(&id).await?),
         Op::Peek { code } => json!(n.join(code, false).await?),
         Op::Add { code } => json!(n.join(code, true).await?),
+        Op::Rename { id, name } => json!(n.rename(&id, &name)?),
         Op::Remove { id } => json!(n.remove(&id).await?),
         Op::Stay { on } => json!(n.set_stay(on)?),
         Op::Update => json!(n.install_now.notify_one()),
+        Op::Files { .. } => bail!("not here"),
     })
+}
+
+/// A connection that speaks to another PC's files.
+pub fn files(dir: &Path, port: u16, id: &str) -> Result<TcpStream> {
+    let key = std::fs::read_to_string(dir.join(TOKEN)).context("key")?.trim().to_string();
+    let mut s = TcpStream::connect(("127.0.0.1", port)).context("service")?;
+    s.write_all(format!("{}\n", serde_json::to_string(&Ask { key, op: Op::Files { id: id.into() } })?).as_bytes())?;
+    Ok(s)
 }
 
 pub fn call<T: DeserializeOwned>(dir: &Path, port: u16, op: Op) -> Result<T> {

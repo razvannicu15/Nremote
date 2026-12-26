@@ -129,9 +129,10 @@ jobs:
       - name: What the PCs will get
         run: |
           U=https://noraz.ro/nremote
-          for i in $(seq 8); do
+          # The hosting sometimes answers strangers with a page of its own for a while.
+          for i in $(seq 24); do
             curl -sS -A Nremote -H "X-Nremote: $ACCESS" "$U/get.php?f=version" -o live.json -w 'HTTP %{http_code}\n' || true
-            cmp -s live.json out/private/version.json && break; sleep 15
+            cmp -s live.json out/private/version.json && break; head -c 120 live.json | tr -d '\n'; echo; sleep 20
           done
           cmp live.json out/private/version.json
           curl -fsS -A Nremote -H "X-Nremote: $ACCESS" "$U/get.php?f=setup" -o live.exe; cmp live.exe Nremote-setup.exe

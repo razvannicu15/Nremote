@@ -14,6 +14,8 @@ use eframe::egui::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    files::Side,
+    files_ui::Files,
     ipc::{self, Op},
     node::{Opened, PeerView, Status, View},
     os,
@@ -22,21 +24,21 @@ use crate::{
 const BOLD: &str = "bold";
 
 #[derive(Clone, Copy)]
-struct Look {
-    bg: Color32,
-    sf: Color32,
-    ln: Color32,
-    tx: Color32,
-    mu: Color32,
-    ac: Color32,
-    on: Color32,
-    sel: Color32,
-    ok: Color32,
-    sl: Color32,
-    dg: Color32,
+pub struct Look {
+    pub bg: Color32,
+    pub sf: Color32,
+    pub ln: Color32,
+    pub tx: Color32,
+    pub mu: Color32,
+    pub ac: Color32,
+    pub on: Color32,
+    pub sel: Color32,
+    pub ok: Color32,
+    pub sl: Color32,
+    pub dg: Color32,
 }
 
-const fn c(h: u32) -> Color32 {
+pub const fn c(h: u32) -> Color32 {
     Color32::from_rgb((h >> 16) as u8, (h >> 8) as u8, h as u8)
 }
 
@@ -69,6 +71,7 @@ enum Screen {
     List,
     Add,
     Settings,
+    Files,
 }
 
 enum Done {
@@ -93,6 +96,13 @@ struct App {
     error: Option<&'static str>,
     opening: Option<String>,
     removing: Option<PeerView>,
+    /// Which PC gets a new name (no id: this one), and the name so far.
+    renaming: Option<(String, String)>,
+    /// Open file screens; a copy goes on while another screen is shown.
+    files: Vec<Files>,
+    remove_width: f32,
+    current: String,
+    closing: bool,
     tx: mpsc::Sender<Done>,
     rx: mpsc::Receiver<Done>,
 }
@@ -154,7 +164,7 @@ fn window(demo: Option<String>, way: usize) -> Result<()> {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png"))?;
     #[allow(unused_mut)]
     let mut o = eframe::NativeOptions {
-        viewport: ViewportBuilder::default().with_title("Nremote").with_inner_size([940.0, 640.0]).with_min_inner_size([520.0, 420.0]).with_icon(icon),
+        viewport: ViewportBuilder::default().with_title("Nremote").with_inner_size([1100.0, 700.0]).with_min_inner_size([520.0, 420.0]).with_icon(icon),
         ..Default::default()
     };
     #[cfg(windows)]
@@ -181,9 +191,12 @@ impl App {
         fonts(&cc.egui_ctx);
         let view = Arc::new(Mutex::new(None));
         let (tx, rx) = mpsc::channel();
-        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), way, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, tx, rx };
+        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), way, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, renaming: None, files: vec![], remove_width: 80.0, current: String::new(), closing: false, tx, rx };
         if let Some(d) = demo {
             a.set_demo(&d);
+            if d.contains("files") {
+                a.show_files(&cc.egui_ctx, "x", "AIO garaj");
+            }
         } else {
             let (ctx, silent) = (cc.egui_ctx.clone(), a.silent.clone());
             std::thread::spawn(move || {
@@ -246,6 +259,17 @@ impl App {
         self.code.clear();
     }
 
+    fn show_files(&mut self, ctx: &egui::Context, id: &str, name: &str) {
+        self.current = id.into();
+        self.go(Screen::Files);
+        if !self.files.iter().any(|f| f.id == id) {
+            let here = self.view.lock().unwrap().as_ref().map(|v| v.name.clone()).unwrap_or_default();
+            let to = id.to_string();
+            let far = Side::There(Arc::new(move || ipc::files(&os::data_dir(), ipc::PORT, &to)));
+            self.files.push(Files::new(ctx, id, [here, name.into()], far, self.demo));
+        }
+    }
+
     fn results(&mut self) {
         while let Ok(d) = self.rx.try_recv() {
             self.busy = false;
@@ -289,27 +313,27 @@ fn fonts(ctx: &egui::Context) {
     ctx.set_fonts(f);
 }
 
-fn bold(size: f32) -> FontId {
+pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(BOLD.into()))
 }
 
-fn text(size: f32) -> FontId {
+pub fn text(size: f32) -> FontId {
     FontId::proportional(size)
 }
 
-fn card(l: &Look) -> Frame {
+pub fn card(l: &Look) -> Frame {
     Frame::new().fill(l.sf).stroke(Stroke::new(1.0, l.ln)).corner_radius(CornerRadius::same(10))
 }
 
 #[derive(PartialEq)]
-enum Kind {
+pub enum Kind {
     Main,
     Plain,
     Quiet,
     Danger,
 }
 
-fn button(ui: &mut Ui, l: &Look, label: &str, kind: Kind, enabled: bool) -> Response {
+pub fn button(ui: &mut Ui, l: &Look, label: &str, kind: Kind, enabled: bool) -> Response {
     let (fill, edge, col) = match kind {
         Kind::Main => (l.ac, l.ac, l.on),
         Kind::Plain => (l.sf, l.ln, l.tx),
@@ -347,6 +371,10 @@ fn switch(ui: &mut Ui, l: &Look, on: bool, name: &str) -> Response {
         r.mark_changed();
     }
     r.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+pub fn field(ui: &mut Ui, l: &Look, s: &mut String, max: usize) -> Response {
+    ui.add(egui::TextEdit::singleline(s).font(text(16.0)).char_limit(max).margin(Margin::symmetric(12, 10)).text_color(l.tx).background_color(l.bg).desired_width(f32::INFINITY))
 }
 
 /// Two choices side by side; returns the one clicked.
@@ -414,6 +442,7 @@ impl App {
             Screen::List => "Nremote",
             Screen::Add => self.t("Adaugă PC", "Add PC"),
             Screen::Settings => self.t("Setări", "Settings"),
+            Screen::Files => self.t("Fișiere", "Files"),
         };
         ui.horizontal(|ui| {
             ui.set_min_height(44.0);
@@ -429,7 +458,7 @@ impl App {
                     if button(ui, l, self.t("+  Adaugă PC", "+  Add PC"), Kind::Quiet, true).clicked() {
                         self.go(Screen::Add);
                     }
-                } else if button(ui, l, self.t("Înapoi", "Back"), Kind::Plain, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                } else if button(ui, l, self.t("Înapoi", "Back"), Kind::Plain, true).clicked() || self.screen != Screen::Files && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     self.go(Screen::List);
                 }
             });
@@ -484,15 +513,18 @@ impl App {
         ui.painter().text(Pos2::new(x + 16.0, mid), Align2::LEFT_CENTER, s, text(15.0), col);
         // Nothing to press while it wakes up.
         if let Some(p) = p.filter(|p| p.status != Status::Waking) {
-            let area = Rect::from_min_max(Pos2::new(x + 120.0, rect.top()), Pos2::new(rect.right() - 16.0, rect.bottom()));
+            let area = Rect::from_min_max(Pos2::new(x + 110.0, rect.top()), Pos2::new(rect.right() - 16.0, rect.bottom()));
             ui.scope_builder(egui::UiBuilder::new().max_rect(area).id_salt(&p.id).layout(Layout::right_to_left(Align::Center)), |ui| match p.status {
                 Status::On => {
                     let busy = self.opening.as_deref() == Some(p.id.as_str());
                     if button(ui, l, self.t("Conectare", "Connect"), Kind::Main, !busy).clicked() {
                         self.opening = Some(p.id.clone());
                         self.error = None;
-                        let id = p.id.clone();
-                        self.job(ui.ctx(), move || Done::Opened(open(id)));
+                        let (id, name) = (p.id.clone(), p.name.clone());
+                        self.job(ui.ctx(), move || Done::Opened(open(id, name)));
+                    }
+                    if button(ui, l, self.t("Fișiere", "Files"), Kind::Plain, true).clicked() {
+                        self.show_files(ui.ctx(), &p.id, &p.name);
                     }
                 }
                 _ => {
@@ -634,17 +666,31 @@ impl App {
                     ui.label(RichText::new(&v.version).font(text(15.0)).color(l.mu));
                 });
             });
-            if !v.peers.is_empty() {
+            {
                 ui.add_space(20.0);
                 card(l).show(ui, |ui| {
+                    row(ui, l, v.peers.is_empty(), &v.name, |ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.add_space(-16.0);
+                        // Under the other names' button: this PC can't be removed from here.
+                        ui.add_space(if v.peers.is_empty() { 0.0 } else { self.remove_width });
+                        if button(ui, l, self.t("Redenumește", "Rename"), Kind::Quiet, true).clicked() {
+                            self.renaming = Some((String::new(), v.name.clone()));
+                        }
+                    });
                     for (i, p) in v.peers.iter().enumerate() {
                         ui.push_id(&p.id, |ui| {
                             row(ui, l, i + 1 == v.peers.len(), &p.name, |ui| {
                                 ui.spacing_mut().item_spacing.x = 0.0;
                                 // The label, not its invisible box, lines up with the rows above.
                                 ui.add_space(-16.0);
-                                if button(ui, l, self.t("Elimină", "Remove"), Kind::Danger, true).clicked() {
+                                let r = button(ui, l, self.t("Elimină", "Remove"), Kind::Danger, true);
+                                self.remove_width = r.rect.width();
+                                if r.clicked() {
                                     self.removing = Some(p.clone());
+                                }
+                                if button(ui, l, self.t("Redenumește", "Rename"), Kind::Quiet, true).clicked() {
+                                    self.renaming = Some((p.id.clone(), p.name.clone()));
                                 }
                             });
                         });
@@ -654,6 +700,36 @@ impl App {
             ui.add_space(20.0);
             ui.vertical_centered(|ui| ui.label(RichText::new("by norAz").font(text(14.0)).color(l.mu)));
         });
+        if let Some((id, mut name)) = self.renaming.clone() {
+            let mut open = true;
+            let m = egui::Modal::new(egui::Id::unique("rename")).frame(card(l).inner_margin(Margin::same(24))).show(ui.ctx(), |ui| {
+                ui.set_width(340.0);
+                let lab = ui.label(RichText::new(self.t("Numele PC-ului", "PC name")).font(bold(18.0)).color(l.tx));
+                ui.add_space(14.0);
+                let r = field(ui, l, &mut name, 40).labelled_by(lab.id);
+                r.request_focus();
+                ui.add_space(18.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let good = !name.trim().is_empty();
+                    let save = button(ui, l, self.t("Salvează", "Save"), Kind::Main, good).clicked();
+                    if good && (save || ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                        if let Some(x) = self.view.lock().unwrap().as_mut() {
+                            match x.peers.iter_mut().find(|p| p.id == id) {
+                                Some(p) => p.name = name.trim().into(),
+                                None => x.name = name.trim().into(),
+                            }
+                        }
+                        self.fire(Op::Rename { id: id.clone(), name: name.clone() });
+                        open = false;
+                    }
+                    if button(ui, l, self.t("Renunță", "Cancel"), Kind::Plain, true).clicked() {
+                        open = false;
+                    }
+                });
+            });
+            self.renaming = (open && !m.should_close()).then_some((id, name));
+        }
         if let Some(p) = self.removing.clone() {
             let m = egui::Modal::new(egui::Id::unique("remove")).frame(card(l).inner_margin(Margin::same(24))).show(ui.ctx(), |ui| {
                 ui.set_width(340.0);
@@ -679,9 +755,10 @@ impl App {
     }
 }
 
-fn open(id: String) -> Result<()> {
+fn open(id: String, name: String) -> Result<()> {
     let o: Opened = call(Op::Open { id })?;
     std::process::Command::new(os::engine()).args(["--connect", &format!("127.0.0.1:{}", o.port), "--password", &o.password]).spawn()?;
+    os::dress_engine_window(o.port, name);
     // The viewer takes a moment to show up; the button stays off meanwhile.
     std::thread::sleep(Duration::from_secs(3));
     Ok(())
@@ -704,6 +781,39 @@ impl eframe::App for App {
         vis.widgets.inactive.bg_stroke = Stroke::new(1.0, l.mu);
         ctx.set_visuals(vis);
         egui::Panel::top("head").frame(Frame::new().fill(l.sf).inner_margin(Margin::symmetric(0, 6))).show(ui, |ui| self.header(ui, &l));
+        for f in &mut self.files {
+            f.results();
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && self.files.iter().any(|f| f.busy()) && !self.closing {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.closing = true;
+        }
+        if self.closing {
+            let m = egui::Modal::new(egui::Id::unique("closing")).frame(card(&l).inner_margin(Margin::same(24))).show(&ctx, |ui| {
+                ui.set_width(340.0);
+                ui.label(RichText::new(self.t("Încă se copiază fișiere.", "Files are still being copied.")).font(bold(18.0)).color(l.tx));
+                ui.add_space(18.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let stay = button(ui, &l, self.t("Continuă copierea", "Keep copying"), Kind::Main, true).clicked();
+                    if button(ui, &l, self.t("Închide", "Close"), Kind::Plain, true).clicked() {
+                        self.files.clear();
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                    stay
+                }).inner
+            });
+            if m.inner || m.should_close() {
+                self.closing = false;
+            }
+        }
+        if self.screen == Screen::Files {
+            let en = self.prefs.en;
+            if let Some(f) = self.files.iter_mut().find(|f| f.id == self.current) {
+                egui::CentralPanel::default().frame(Frame::new().fill(l.bg).inner_margin(Margin::same(8))).show(ui, |ui| f.show(ui, &l, en));
+            }
+            return;
+        }
         egui::CentralPanel::default().frame(Frame::new().fill(l.bg)).show(ui, |ui| {
             let v = self.view.lock().unwrap().clone();
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match v {
@@ -723,6 +833,7 @@ impl eframe::App for App {
                     Screen::List => self.list(ui, &l, &v),
                     Screen::Add => self.add(ui, &l, &v),
                     Screen::Settings => self.settings(ui, &l, &v),
+                    Screen::Files => {}
                 },
             });
         });

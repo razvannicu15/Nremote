@@ -5,6 +5,8 @@
 //! (ui.rs). The desktop itself is shown by RustDesk, unmodified, reachable only
 //! through the service's own encrypted link.
 
+mod files;
+mod files_ui;
 mod ipc;
 mod node;
 mod os;
@@ -36,6 +38,12 @@ fn main() {
         ["watch"] => update::watch(),
         // For checks: a second "PC" on the same computer, and direct commands.
         ["node", dir, port] => run_node(PathBuf::from(dir), port),
+        ["dress", port, name] => {
+            os::dress_engine_window(port.parse().unwrap_or(0), name.to_string());
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            Ok(())
+        }
+        ["copy", dir, port, id, way, src, name, dst] => copy(dir, port, id, way, src, name, dst),
         ["ctl", dir, port, op] => ctl(dir, port, op),
         _ => Err(anyhow::anyhow!("unknown command")),
     };
@@ -78,6 +86,18 @@ fn run_node(dir: PathBuf, port: &str) -> Result<()> {
         std::future::pending::<()>().await;
         Ok(())
     })
+}
+
+/// Copies like the window does (for checks): `to` or `from` the other PC.
+fn copy(dir: &str, port: &str, id: &str, way: &str, src: &str, name: &str, dst: &str) -> Result<()> {
+    let (dir, port, id): (PathBuf, u16, String) = (dir.into(), port.parse()?, id.into());
+    let far = files::Side::There(Arc::new(move || ipc::files(&dir, port, &id)));
+    let (a, b) = if way == "to" { (files::Side::Here, far) } else { (far, files::Side::Here) };
+    let t = std::time::Instant::now();
+    let p = files::Plan::new(a, src.into(), vec![name.into()], b, dst.into(), false)?;
+    let done = p.run(false, &mut |_, _| true)?;
+    println!("{done} {} clashes, {:.0} MB/s", p.clashes, p.total as f64 / 1e6 / t.elapsed().as_secs_f64());
+    Ok(())
 }
 
 fn ctl(dir: &str, port: &str, op: &str) -> Result<()> {

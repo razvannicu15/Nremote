@@ -259,6 +259,13 @@ impl Node {
                 self.guests.fetch_sub(1, Ordering::SeqCst);
                 r.map(|_| ()).map_err(Into::into)
             }
+            // Files of this PC. Counts as work: no sleep, no update meanwhile.
+            b'F' => {
+                self.guests.fetch_add(1, Ordering::SeqCst);
+                let r = crate::files::serve(tokio::io::BufReader::with_capacity(256 * 1024, rx), &mut tx).await;
+                self.guests.fetch_sub(1, Ordering::SeqCst);
+                r
+            }
             _ => bail!("unknown request"),
         }
     }
@@ -467,7 +474,7 @@ impl Node {
         }
         if add {
             let mut next = self.st.lock().unwrap().clone();
-            next.add(who.id, who.name.clone(), who.macs.clone(), who.rev);
+            next.add(who.id, who.name.clone(), who.macs.clone(), who.rev, who.named);
             let c = timeout(Duration::from_secs(25), self.ep.connect(keys.key.public(), ALPN_PAIR)).await.context("code")?.context("code")?;
             let again = Self::join_ask(&c, Join { proof, list: next.members.clone() }).await?;
             if again.id != who.id {
@@ -487,6 +494,12 @@ impl Node {
         })
         .await
         .context("no answer")?
+    }
+
+    /// Without an id: this PC.
+    pub fn rename(&self, id: &str, name: &str) -> Result<()> {
+        let id = if id.is_empty() { self.ep.id() } else { id.parse()? };
+        self.edit(|s| s.rename(&id, name))
     }
 
     pub async fn remove(&self, id: &str) -> Result<()> {
@@ -574,6 +587,18 @@ impl Node {
             }
         }
         bail!("no answer from the desktop")
+    }
+
+    /// Carries the window's questions to another PC's files.
+    pub async fn files<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(&self, id: &str, mut window: S) -> Result<()> {
+        let c = self.link(&id.parse()?).context("offline")?;
+        let (mut tx, rx) = c.open_bi().await?;
+        tx.write_all(b"F").await?;
+        self.visits.fetch_add(1, Ordering::SeqCst);
+        let r = tokio::io::copy_bidirectional_with_sizes(&mut window, &mut tokio::io::join(rx, tx), 256 * 1024, 256 * 1024).await;
+        self.visits.fetch_sub(1, Ordering::SeqCst);
+        r?;
+        Ok(())
     }
 
     /// Nobody is working through this PC, in either direction.

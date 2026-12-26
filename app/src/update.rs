@@ -77,6 +77,7 @@ pub async fn run(node: Arc<Node>) {
 }
 
 fn client() -> Result<reqwest::Client> {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     Ok(reqwest::Client::builder().user_agent("Nremote").connect_timeout(Duration::from_secs(15)).build()?)
 }
