@@ -41,12 +41,15 @@ jobs:
           & $iscc /Q "/DVersion=$v" "/DEngine=$e" "/DEngineVersion=$env:ENGINE_VERSION" installer\nremote.iss
           if ($LASTEXITCODE) { throw 'installer' }
       - name: The whole way
+        timeout-minutes: 14
         run: installer\check.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: shots
-          path: app/shots
+          path: |
+            app/shots
+            app/setup.log
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}

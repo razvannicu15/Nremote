@@ -7,7 +7,8 @@ function Ctl($dir, $port, $op) {
   $j = $op | ConvertTo-Json -Compress
   $si = [Diagnostics.ProcessStartInfo]::new($exe); 'ctl', $dir, "$port", $j | % { $si.ArgumentList.Add($_) }
   $si.RedirectStandardOutput = $true; $si.RedirectStandardError = $true; $si.StandardOutputEncoding = [Text.Encoding]::UTF8
-  $p = [Diagnostics.Process]::Start($si); $o = $p.StandardOutput.ReadToEnd(); $e = $p.StandardError.ReadToEnd(); $p.WaitForExit()
+  $p = [Diagnostics.Process]::Start($si); $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
+  if (-not $p.WaitForExit(100000)) { $p.Kill(); throw "ctl $j hangs" }; $o = $o.Result; $e = $e.Result
   if ($p.ExitCode) { throw "ctl $j : $e" }
   $o | ConvertFrom-Json
 }
@@ -24,7 +25,10 @@ function Shot($name) {
 }
 $log = { Get-Content "$main\nremote.log" -ErrorAction SilentlyContinue }
 try {
-  Start-Process installer\out\Nremote-setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /LOG=setup.log' -Wait
+  # Not -Wait: that also waits for everything the installer leaves running.
+  $p = Start-Process installer\out\Nremote-setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /LOG=$PWD\setup.log" -PassThru
+  if (-not $p.WaitForExit(240000)) { throw 'the installer hangs' }
+  "installer: $($p.ExitCode)"
   if ((Get-Service Nremote).Status -ne 'Running') { throw 'service' }
   $a = { Ctl $main 47823 @{op = 'view'} }; $b = { Ctl $two 47900 @{op = 'view'} }
   $null = Until 'service answers and shows a code' 60 { (& $a).code }
@@ -63,6 +67,7 @@ try {
   $null = Until 'removed PC starts over with a code' 60 { (& $b).code -and -not (& $b).peers }
   if ((& $a).peers) { throw 'still listed' }
 } finally {
+  Get-Process Nremote, rustdesk*, engine*, Nremote-setup* -ErrorAction SilentlyContinue | Select-Object Id, SessionId, Name, MainWindowTitle | Out-Host
   Shot 'end'
   '--- log'; & $log; '--- setup'; Get-Content setup.log -Tail 25 -ErrorAction SilentlyContinue
   Get-Content "$env:windir\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config\RustDesk2.toml" -ErrorAction SilentlyContinue

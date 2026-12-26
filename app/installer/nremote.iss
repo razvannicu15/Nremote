@@ -65,7 +65,7 @@ begin
   if GetVersionNumbersString(EngineExe, V) and (Pos('{#EngineVersion}', V) = 1) then
     Exit;
   WizardForm.StatusLabel.Caption := 'Se instalează motorul de desktop...';
-  Exec(ExpandConstant('{tmp}\engine.exe'), '--silent-install printer=0', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Exec(ExpandConstant('{tmp}\engine.exe'), '--silent-install printer=0', '', SW_HIDE, ewNoWait, R);
   { It unpacks itself and goes on in the background. }
   for I := 1 to 90 do begin
     if FileExists(EngineExe) and RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\RustDesk') then
@@ -88,5 +88,5 @@ begin
   DelTree(ExpandConstant('{commonprograms}\RustDesk'), True, True, True);
   WizardForm.StatusLabel.Caption := 'Se pornește Nremote...';
   if not Exec(ExpandConstant('{app}\Nremote.exe'), 'install "' + ExpandConstant('{username}') + '"', '', SW_HIDE, ewWaitUntilTerminated, R) or (R <> 0) then
-    MsgBox('Serviciul Nremote nu a pornit. Repornește PC-ul și instalează din nou.', mbError, MB_OK);
+    SuppressibleMsgBox('Serviciul Nremote nu a pornit. Repornește PC-ul și instalează din nou.', mbError, MB_OK, IDOK);
 end;
