@@ -11,14 +11,16 @@ use std::{
 use anyhow::{Context, Result, anyhow, bail};
 use iroh::{
     Endpoint, EndpointId,
-    endpoint::{Connection, ConnectionError, QuicTransportConfig, RecvStream, SendStream, VarInt, presets},
+    endpoint::{ConnectOptions, Connection, ConnectionError, QuicTransportConfig, RecvStream, SendStream, VarInt, presets},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::{io::AsyncWriteExt, net::{TcpListener, TcpStream}, sync::watch, time::{sleep, timeout}};
 
 use crate::{os, state::{CodeKeys, Member, State}};
 
-const ALPN: &[u8] = b"noraz/nremote/1";
+const ALPN: &[u8] = b"noraz/nremote/2";
+/// Before 0.1.3 only the PC that called could ask for something.
+const ALPN_OLD: &[u8] = b"noraz/nremote/1";
 const ALPN_PAIR: &[u8] = b"noraz/nremote/pair/1";
 /// Answers to a PC that isn't in the list: not known here (yet), or taken off.
 const UNKNOWN: u32 = 1;
@@ -127,7 +129,7 @@ impl Node {
     pub async fn start(dir: PathBuf, engine_port: u16) -> Result<Arc<Self>> {
         let name = std::env::var("NREMOTE_NAME").unwrap_or_else(|_| os::pc_name());
         let st = State::load(dir, &name, os::macs())?;
-        let ep = builder().secret_key(st.key()?).alpns(vec![ALPN.to_vec()]).bind().await?;
+        let ep = builder().secret_key(st.key()?).alpns(vec![ALPN.to_vec(), ALPN_OLD.to_vec()]).bind().await?;
         let n = Arc::new(Self {
             ep,
             st: Mutex::new(st),
@@ -182,7 +184,14 @@ impl Node {
                 let id = c.remote_id();
                 let known = n.st.lock().unwrap().find(&id).map(|m| m.removed);
                 match known {
-                    Some(false) => n.serve(c).await,
+                    Some(false) => {
+                        // Whoever calls first, the link serves both.
+                        if c.alpn() == ALPN && n.link(&id).is_none() {
+                            n.links.lock().unwrap().insert(id, c.clone());
+                            n.poke();
+                        }
+                        n.serve(c).await
+                    }
                     Some(true) => c.close(REMOVED.into(), b"removed"),
                     None => c.close(UNKNOWN.into(), b"unknown"),
                 }
@@ -192,15 +201,18 @@ impl Node {
 
     async fn serve(self: Arc<Self>, c: Connection) {
         let id = c.remote_id();
-        // If it answers us, our own link to it may be waiting for a retry.
-        if self.link(&id).is_none() {
+        // An older version called: our own call may be waiting for a retry.
+        if c.alpn() != ALPN && self.link(&id).is_none() {
             self.poke();
         }
         while let Ok((tx, rx)) = c.accept_bi().await {
             // Checked for every request: a removed PC loses access at once.
-            if !self.st.lock().unwrap().is_peer(&id) {
-                c.close(REMOVED.into(), b"removed");
-                return;
+            let known = self.st.lock().unwrap().find(&id).map(|m| m.removed);
+            match known {
+                Some(false) => {}
+                Some(true) => return c.close(REMOVED.into(), b"removed"),
+                // This PC left the list; that says nothing about the other one.
+                None => return c.close(UNKNOWN.into(), b"unknown"),
             }
             let n = self.clone();
             tokio::spawn(async move {
@@ -290,40 +302,65 @@ impl Node {
         }
     }
 
+    async fn call(&self, id: EndpointId) -> Result<Connection> {
+        let o = ConnectOptions::new().with_additional_alpns(vec![ALPN_OLD.to_vec()]);
+        Ok(timeout(Duration::from_secs(20), async { anyhow::Ok(self.ep.connect_with_opts(id, ALPN, o).await?.await?) }).await??)
+    }
+
     async fn keep_link(self: Arc<Self>, id: EndpointId) {
         let mut rx = self.changed.subscribe();
         loop {
-            if let Ok(Ok(c)) = timeout(Duration::from_secs(20), self.ep.connect(id, ALPN)).await {
+            let mut link = self.link(&id);
+            if link.is_none() {
+                // Stop calling as soon as the other PC has called us.
+                link = tokio::select! {
+                    c = self.call(id) => c.ok().inspect(|c| {
+                        self.links.lock().unwrap().insert(id, c.clone());
+                        if c.alpn() == ALPN {
+                            tokio::spawn(self.clone().serve(c.clone()));
+                        }
+                    }),
+                    c = async { loop {
+                        if rx.changed().await.is_err() { std::future::pending::<()>().await }
+                        if let Some(c) = self.link(&id) { break c; }
+                    } } => Some(c),
+                };
+            }
+            if let Some(c) = link {
                 rx.mark_unchanged();
-                if self.sync(&c).await.is_ok() {
-                    self.links.lock().unwrap().insert(id, c.clone());
+                while self.sync(&c).await.is_ok() {
                     self.said.lock().unwrap().remove(&id);
                     self.waking.lock().unwrap().remove(&id);
-                    loop {
-                        tokio::select! {
-                            _ = c.closed() => break,
-                            _ = rx.changed() => {}
-                            _ = sleep(Duration::from_secs(60)) => {}
-                        }
-                        if self.sync(&c).await.is_err() {
-                            break;
-                        }
+                    tokio::select! {
+                        _ = c.closed() => break,
+                        _ = rx.changed() => {}
+                        _ = sleep(Duration::from_secs(60)) => {}
                     }
-                    self.links.lock().unwrap().remove(&id);
                 }
-                if let ConnectionError::ApplicationClosed(a) = c.close_reason().unwrap_or(ConnectionError::TimedOut) {
+                let mine = c.stable_id();
+                let why = c.close_reason();
+                c.close(0u32.into(), b"again");
+                {
+                    let mut l = self.links.lock().unwrap();
+                    if l.get(&id).is_some_and(|x| x.stable_id() == mine) {
+                        l.remove(&id);
+                    }
+                }
+                if let Some(ConnectionError::ApplicationClosed(a)) = why {
                     if a.error_code == VarInt::from_u32(REMOVED) {
                         os::log("this PC was removed from the list");
                         let _ = self.edit(|s| s.leave());
                         return;
                     }
                 }
-                c.close(0u32.into(), b"again");
+                if self.link(&id).is_some() {
+                    continue;
+                }
             }
-            let wait = if self.waking.lock().unwrap().contains_key(&id) { 2 } else { 20 };
+            let wait = if self.waking.lock().unwrap().contains_key(&id) { 1 } else { 20 };
             tokio::select! {
                 _ = sleep(Duration::from_secs(wait)) => {}
-                _ = rx.changed() => sleep(Duration::from_millis(500)).await,
+                _ = rx.changed() => sleep(Duration::from_millis(300)).await,
             }
         }
     }
@@ -526,7 +563,12 @@ impl Node {
             .unwrap_or_else(|_| Err(anyhow!("silent")));
             match r {
                 Ok(x) => return Ok(x),
-                Err(_) => c.close(0u32.into(), b"again"),
+                // Closed only if really dead: others may be working through it.
+                Err(_) => {
+                    if !matches!(timeout(Duration::from_secs(4), self.sync(&c)).await, Ok(Ok(()))) {
+                        c.close(0u32.into(), b"again");
+                    }
+                }
             }
         }
         bail!("no answer from the desktop")
@@ -545,7 +587,7 @@ impl Node {
     /// The link to a PC; if it sleeps, wakes it up and waits for it. So a desktop
     /// window that keeps retrying brings the PC back by itself.
     async fn reach(&self, id: EndpointId) -> Result<Connection> {
-        for i in 0..40 {
+        for i in 0..60 {
             if let Some(c) = self.link(&id) {
                 return Ok(c);
             }
