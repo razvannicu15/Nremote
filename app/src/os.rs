@@ -78,6 +78,25 @@ pub fn reopen_after_update() {
     }
 }
 
+/// Brings a window of ours to the front; false if there is none.
+pub fn show_window(title: &str) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let w: Vec<u16> = title.encode_utf16().chain([0]).collect();
+        let h = FindWindowW(std::ptr::null(), w.as_ptr());
+        if !h.is_null() {
+            if IsIconic(h) != 0 {
+                ShowWindow(h, SW_RESTORE);
+            }
+            SetForegroundWindow(h);
+            return true;
+        }
+    }
+    let _ = title;
+    false
+}
+
 /// Lets the network cards wake this PC (the Windows side; the BIOS has its own
 /// switch). Says what each card answered.
 #[cfg(windows)]
@@ -195,53 +214,6 @@ pub fn message(s: &str) {
 pub fn message(s: &str) {
     eprintln!("{s}");
 }
-
-/// The desktop window belongs to the engine; while it is open it carries the other
-/// PC's name and our icon instead of a local address.
-#[cfg(windows)]
-pub fn dress_engine_window(port: u16, name: String) {
-    use windows_sys::Win32::{Foundation::{HWND, LPARAM}, System::LibraryLoader::GetModuleHandleW, UI::WindowsAndMessaging::*};
-    use windows_sys::core::BOOL;
-    unsafe extern "system" fn each(h: HWND, p: LPARAM) -> BOOL {
-        let v = unsafe { &mut *(p as *mut Vec<(HWND, String)>) };
-        let mut b = [0u16; 256];
-        let n = unsafe { GetWindowTextW(h, b.as_mut_ptr(), 256) };
-        if n > 0 && unsafe { IsWindowVisible(h) } != 0 {
-            v.push((h, String::from_utf16_lossy(&b[..n as usize])));
-        }
-        1
-    }
-    std::thread::spawn(move || {
-        let ours = format!("{name} - Nremote");
-        let wide: Vec<u16> = ours.encode_utf16().chain([0]).collect();
-        let theirs = format!("127.0.0.1:{port}");
-        // Resource 1 of this program is its icon.
-        let icon = unsafe { LoadImageW(GetModuleHandleW(std::ptr::null()), 1 as _, IMAGE_ICON, 32, 32, LR_SHARED) };
-        let (mut seen, start) = (false, std::time::Instant::now());
-        loop {
-            std::thread::sleep(Duration::from_millis(400));
-            let mut v: Vec<(HWND, String)> = vec![];
-            unsafe { EnumWindows(Some(each), &mut v as *mut _ as LPARAM) };
-            for (h, t) in &v {
-                if t.contains(&theirs) && t.contains("RustDesk") {
-                    unsafe {
-                        SetWindowTextW(*h, wide.as_ptr());
-                        for size in [ICON_SMALL, ICON_BIG] {
-                            SendMessageTimeoutW(*h, WM_SETICON, size as usize, icon as isize, SMTO_ABORTIFHUNG, 300, std::ptr::null_mut());
-                        }
-                    }
-                }
-            }
-            let open = v.iter().any(|(_, t)| *t == ours || t.contains(&theirs));
-            seen |= open;
-            if seen && !open || !seen && start.elapsed() > Duration::from_secs(60) {
-                return;
-            }
-        }
-    });
-}
-#[cfg(not(windows))]
-pub fn dress_engine_window(_: u16, _: String) {}
 
 /// The engine shows its own icon near the clock, also at every connection.
 /// Only Nremote should be seen, so that part (and nothing else) is closed.

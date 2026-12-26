@@ -66,6 +66,11 @@ impl Prefs {
     }
 }
 
+#[cfg(windows)]
+pub fn english() -> bool {
+    Prefs::load().en
+}
+
 #[derive(PartialEq, Clone, Copy)]
 enum Screen {
     List,
@@ -85,6 +90,9 @@ struct App {
     screen: Screen,
     view: Arc<Mutex<Option<View>>>,
     demo: bool,
+    /// A window with nothing but one PC's files.
+    only_files: Option<String>,
+    reopening: bool,
     way: usize,
     frames: u32,
     /// Why the service doesn't answer, and since when.
@@ -136,12 +144,18 @@ fn first_way(note: &str) -> usize {
     }
 }
 
-pub fn run(demo: Option<String>) -> Result<()> {
+/// The main window; with `files`, only the files of that PC (id, name).
+pub fn run(demo: Option<String>, files: Option<(String, String)>) -> Result<()> {
+    if let Some((_, name)) = &files {
+        if os::show_window(&files_title(name, Prefs::load().en)) {
+            return Ok(());
+        }
+    }
     let forced = std::env::var("NREMOTE_WAY").ok().and_then(|n| n.parse::<usize>().ok());
     let way = forced.unwrap_or_else(|| first_way(&std::fs::read_to_string(note_file()).unwrap_or_default())) % WAYS;
     let tried: usize = std::env::var("NREMOTE_TRIED").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
     note(&format!("{way} started"));
-    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| window(demo, way)));
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| window(demo, files, way)));
     let e = match r {
         Ok(Ok(())) => return Ok(()),
         Ok(Err(e)) => format!("{e:#}"),
@@ -160,11 +174,16 @@ pub fn run(demo: Option<String>) -> Result<()> {
     anyhow::bail!("{e}")
 }
 
-fn window(demo: Option<String>, way: usize) -> Result<()> {
+fn files_title(name: &str, en: bool) -> String {
+    format!("{name} - {}", if en { "Files" } else { "Fișiere" })
+}
+
+fn window(demo: Option<String>, files: Option<(String, String)>, way: usize) -> Result<()> {
+    let title = files.as_ref().map_or("Nremote".into(), |f| files_title(&f.1, Prefs::load().en));
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png"))?;
     #[allow(unused_mut)]
     let mut o = eframe::NativeOptions {
-        viewport: ViewportBuilder::default().with_title("Nremote").with_inner_size([1100.0, 700.0]).with_min_inner_size([520.0, 420.0]).with_icon(icon),
+        viewport: ViewportBuilder::default().with_title(&title).with_inner_size([1100.0, 700.0]).with_min_inner_size([520.0, 420.0]).with_icon(icon),
         ..Default::default()
     };
     #[cfg(windows)]
@@ -183,21 +202,28 @@ fn window(demo: Option<String>, way: usize) -> Result<()> {
             }
         }
     }
-    eframe::run_native("Nremote", o, Box::new(move |cc| Ok(Box::new(App::new(cc, demo, way))))).map_err(|e| anyhow::anyhow!("{e}"))
+    eframe::run_native("Nremote", o, Box::new(move |cc| Ok(Box::new(App::new(cc, demo, files, way))))).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext, demo: Option<String>, way: usize) -> Self {
+    fn new(cc: &eframe::CreationContext, demo: Option<String>, files: Option<(String, String)>, way: usize) -> Self {
         fonts(&cc.egui_ctx);
         let view = Arc::new(Mutex::new(None));
         let (tx, rx) = mpsc::channel();
-        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), way, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, renaming: None, files: vec![], remove_width: 80.0, current: String::new(), closing: false, tx, rx };
+        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), only_files: None, reopening: false, way, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, renaming: None, files: vec![], remove_width: 80.0, current: String::new(), closing: false, tx, rx };
         if let Some(d) = demo {
             a.set_demo(&d);
             if d.contains("files") {
                 a.show_files(&cc.egui_ctx, "x", "AIO garaj");
+                a.only_files = Some("AIO garaj".into());
             }
         } else {
+            if let Some((id, name)) = files {
+                // This PC's own name, for the left panel.
+                *view.lock().unwrap() = call(Op::View).ok();
+                a.show_files(&cc.egui_ctx, &id, &name);
+                a.only_files = Some(name);
+            }
             let (ctx, silent) = (cc.egui_ctx.clone(), a.silent.clone());
             std::thread::spawn(move || {
                 loop {
@@ -227,7 +253,8 @@ impl App {
             peers: if alone { vec![] } else { vec![p("AIO-GARAJ", Status::Sleep), p("LAPTOP-1", Status::On), p("LAPTOP-2", Status::Waking), p("LAPTOP-3", Status::Off), p("PC-SERVICIU", Status::On)] },
             stay: true,
             version: crate::update::VERSION.into(),
-            update: d.contains("update").then(|| "0.1.99".into()),
+            update: None,
+            update_state: if d.contains("checking") { "checking" } else { "latest" }.into(),
         });
     }
 
@@ -448,7 +475,10 @@ impl App {
             ui.set_min_height(44.0);
             ui.add_space(16.0);
             logo(ui, l);
-            ui.label(RichText::new(title).font(bold(18.0)).color(l.tx));
+            ui.label(RichText::new(self.only_files.as_deref().unwrap_or(title)).font(bold(18.0)).color(l.tx));
+            if self.only_files.is_some() {
+                return;
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(12.0);
                 if self.screen == Screen::List {
@@ -522,9 +552,6 @@ impl App {
                         self.error = None;
                         let (id, name) = (p.id.clone(), p.name.clone());
                         self.job(ui.ctx(), move || Done::Opened(open(id, name)));
-                    }
-                    if button(ui, l, self.t("Fișiere", "Files"), Kind::Plain, true).clicked() {
-                        self.show_files(ui.ctx(), &p.id, &p.name);
                     }
                 }
                 _ => {
@@ -654,14 +681,23 @@ impl App {
                     }
                 });
                 row(ui, l, true, self.t("Versiune", "Version"), |ui| {
-                    if let Some(u) = &v.update {
-                        let label = if self.prefs.en { format!("Update to {u}") } else { format!("Actualizează la {u}") };
-                        if button(ui, l, &label, Kind::Plain, !self.busy).clicked() {
-                            self.busy = true;
-                            os::reopen_after_update();
-                            self.fire(Op::Update);
+                    let (busy, note) = match v.update_state.as_str() {
+                        "checking" => (true, self.t("Se verifică...", "Checking...")),
+                        "downloading" => (true, self.t("Se descarcă...", "Downloading...")),
+                        "installing" => (true, self.t("Se instalează...", "Installing...")),
+                        "latest" => (false, self.t("la zi", "up to date")),
+                        "error" => (false, self.t("nu am ajuns la noraz.ro", "couldn't reach noraz.ro")),
+                        _ => (false, ""),
+                    };
+                    if button(ui, l, self.t("Actualizează acum", "Update now"), Kind::Plain, !busy).clicked() {
+                        if let Some(x) = self.view.lock().unwrap().as_mut() {
+                            x.update_state = "checking".into();
                         }
-                        ui.add_space(12.0);
+                        self.fire(Op::Update);
+                    }
+                    ui.add_space(4.0);
+                    if !note.is_empty() {
+                        ui.label(RichText::new(note).font(text(14.0)).color(l.mu));
                     }
                     ui.label(RichText::new(&v.version).font(text(15.0)).color(l.mu));
                 });
@@ -756,9 +792,10 @@ impl App {
 }
 
 fn open(id: String, name: String) -> Result<()> {
-    let o: Opened = call(Op::Open { id })?;
+    let o: Opened = call(Op::Open { id: id.clone() })?;
     std::process::Command::new(os::engine()).args(["--connect", &format!("127.0.0.1:{}", o.port), "--password", &o.password]).spawn()?;
-    os::dress_engine_window(o.port, name);
+    // Lives as long as the desktop window, even if this one is closed.
+    std::process::Command::new(std::env::current_exe()?).args(["session", &o.port.to_string(), &id, &name]).spawn()?;
     // The viewer takes a moment to show up; the button stays off meanwhile.
     std::thread::sleep(Duration::from_secs(3));
     Ok(())
@@ -781,6 +818,13 @@ impl eframe::App for App {
         vis.widgets.inactive.bg_stroke = Stroke::new(1.0, l.mu);
         ctx.set_visuals(vis);
         egui::Panel::top("head").frame(Frame::new().fill(l.sf).inner_margin(Margin::symmetric(0, 6))).show(ui, |ui| self.header(ui, &l));
+        if !self.reopening && self.view.lock().unwrap().as_ref().is_some_and(|v| v.update_state == "installing") {
+            // The installer closes this window; the main one comes back at the end.
+            self.reopening = true;
+            if self.only_files.is_none() {
+                os::reopen_after_update();
+            }
+        }
         for f in &mut self.files {
             f.results();
         }

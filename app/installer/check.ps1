@@ -62,11 +62,29 @@ try {
   $id = (& $b).peers[0].id
   $o = Ctl $two 47900 @{op = 'open'; id = $id}
   Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--connect 127.0.0.1:$($o.port) --password $($o.password)"
-  Start-Process $exe "dress $($o.port) `"Laptop ASUS`""
+  Start-Process $exe "session $($o.port) $id `"Laptop ASUS`""
   Start-Sleep 20; Shot 'desktop'
   $null = Until 'the desktop window has our name' 20 { (Get-Process rustdesk).MainWindowTitle -contains 'Laptop ASUS - Nremote' }
   Get-NetTCPConnection -RemotePort $o.port -ErrorAction SilentlyContinue | Format-Table | Out-Host
   Get-NetTCPConnection -RemotePort 21118 -ErrorAction SilentlyContinue | Format-Table | Out-Host
+  Add-Type -Name W -Namespace N -MemberDefinition @'
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern System.IntPtr FindWindowW(string c, string t);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
+[DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
+'@
+  $btn = [N.W]::FindWindowW('NremoteFiles', $null)
+  if ($btn -eq [IntPtr]::Zero -or -not [N.W]::IsWindowVisible($btn)) { throw 'no Files button on the desktop window' }
+  $null = [N.W]::SendMessageW($btn, 0x202, 0, 0)
+  $null = Until 'the button opens the files of that PC' 20 { (Get-Process Nremote).MainWindowTitle -match '^Laptop ASUS - Fi' }
+  Start-Sleep 5; Shot 'session-files'
+  Get-Process Nremote | Where-Object MainWindowTitle -match '^Laptop ASUS - Fi' | Stop-Process
+  # The engine's own transfer, as from its menu.
+  Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--file-transfer 127.0.0.1:$($o.port) --password $($o.password)"
+  $null = Until "the engine's own transfer opens ours instead" 40 { (Get-Process Nremote).MainWindowTitle -match '^Laptop ASUS - Fi' }
+  Start-Sleep 3
+  if ((Get-Process rustdesk).MainWindowTitle -match 'File Transfer') { throw 'theirs is still open' }
+  Get-Process Nremote | Where-Object MainWindowTitle -match '^Laptop ASUS - Fi' | Stop-Process
   $null = Until 'desktop goes through Nremote' 20 { Get-NetTCPConnection -RemotePort 21118 -State Established -ErrorAction SilentlyContinue }
   & powercfg /requests | Out-Host
   Get-Process rustdesk | Select-Object Id, SessionId, MainWindowTitle | Out-Host
@@ -141,7 +159,8 @@ try {
 
   Set-Content "$main\update-wait.txt" '400'
   Offer installer\out\Nremote-setup.exe 900003
-  $null = Until 'good update installs by itself' 150 { (& $log) -match 'installing 9.9.900003' -and (& $log)[-1] -match 'works' }
+  $null = Ctl $main 47823 @{op = 'update'}
+  $null = Until 'good update installs at once from the button' 150 { (& $log) -match 'installing 9.9.900003' -and (& $log)[-1] -match 'works' }
   Remove-Item "$www\version.json", "$main\update-site.txt"
   $null = Until 'and everything runs' 60 { (Get-Service Nremote).Status -eq 'Running' -and (& $a).code -and -not (Test-Path "$main\pending.json") }
   if (-not ((icacls "$main\ui.key") -match 'runneradmin')) { throw 'the user lost access to the window' }

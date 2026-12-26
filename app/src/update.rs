@@ -2,7 +2,7 @@
 //! while nobody works through this PC, and a watcher (a copy of the version that
 //! worked) puts the old one back if the new one doesn't come up.
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{path::Path, sync::{Arc, atomic::Ordering}, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -66,13 +66,17 @@ pub async fn run(node: Arc<Node>) {
     }
     let site = std::fs::read_to_string(dir.join("update-site.txt")).map(|s| s.trim().to_string()).unwrap_or(SITE.into());
     let test = site != SITE;
-    sleep(Duration::from_secs(if test { 5 } else { 90 })).await;
+    let _ = timeout(Duration::from_secs(if test { 5 } else { 90 }), node.install_now.notified()).await;
     loop {
         match step(&node, &dir, &site).await {
-            Ok(_) => {}
-            Err(e) => os::log(&format!("update: {e:#}")),
+            Ok(_) => node.set_update("latest"),
+            Err(e) => {
+                os::log(&format!("update: {e:#}"));
+                node.set_update("error");
+            }
         }
-        sleep(Duration::from_secs(if test { 10 } else { 3 * 3600 })).await;
+        // Until next time, or until the button.
+        let _ = timeout(Duration::from_secs(if test { 10 } else { 3 * 3600 }), node.install_now.notified()).await;
     }
 }
 
@@ -83,6 +87,7 @@ fn client() -> Result<reqwest::Client> {
 }
 
 async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
+    node.set_update("checking");
     let http = client()?;
     let get = |f: &str| http.get(format!("{site}?f={f}")).header("X-Nremote", ACCESS);
     let p: Package = serde_json::from_str(&timeout(Duration::from_secs(40), async { get("version").send().await?.error_for_status()?.text().await }).await??)?;
@@ -92,7 +97,7 @@ async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
     }
     // A version that failed here gets another chance after a day.
     if let Some((b, t)) = read::<(u64, u64)>(&dir.join("failed.json")) {
-        if b == p.build && now() < t + 24 * 3600 {
+        if b == p.build && now() < t + 24 * 3600 && !node.asked.load(Ordering::SeqCst) {
             return Ok(());
         }
     }
@@ -100,6 +105,7 @@ async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
     std::fs::create_dir_all(&up)?;
     let file = up.join("nremote-update.exe");
     if !same(&file, &p) {
+        node.set_update("downloading");
         let mut r = get("setup").send().await?.error_for_status()?;
         let mut b = Vec::with_capacity(p.size.min(200 << 20) as usize);
         while let Some(c) = timeout(Duration::from_secs(60), r.chunk()).await?? {
@@ -116,14 +122,18 @@ async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
     }
     *node.update.lock().unwrap() = Some(p.version.clone());
     // The right moment: nobody connected and the window closed, or the button.
+    node.set_update("ready");
     loop {
-        let asked = timeout(Duration::from_secs(5), node.install_now.notified()).await.is_ok();
+        let asked = node.asked.load(Ordering::SeqCst) || timeout(Duration::from_secs(5), node.install_now.notified()).await.is_ok();
         let window = node.window.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(10));
         if asked || node.idle() && !window {
             break;
         }
     }
     os::log(&format!("installing {}", p.version));
+    node.set_update("installing");
+    // Time for the window to see it and to arrange its return.
+    sleep(Duration::from_secs(3)).await;
     install(dir, &file, p.build)?;
     // The installer stops this service; if it doesn't, the watcher has the last word.
     sleep(Duration::from_secs(1800)).await;

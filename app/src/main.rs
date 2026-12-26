@@ -12,6 +12,8 @@ mod node;
 mod os;
 #[cfg(windows)]
 mod service;
+#[cfg(windows)]
+mod session;
 mod state;
 mod ui;
 mod update;
@@ -24,8 +26,8 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     let r = match a.as_slice() {
-        [] => ui::run(None),
-        ["demo", screen] => ui::run(Some(screen.to_string())),
+        [] => ui::run(None, None),
+        ["demo", screen] => ui::run(Some(screen.to_string()), None),
         #[cfg(windows)]
         ["service"] => service::run(),
         #[cfg(windows)]
@@ -38,11 +40,10 @@ fn main() {
         ["watch"] => update::watch(),
         // For checks: a second "PC" on the same computer, and direct commands.
         ["node", dir, port] => run_node(PathBuf::from(dir), port),
-        ["dress", port, name] => {
-            os::dress_engine_window(port.parse().unwrap_or(0), name.to_string());
-            std::thread::sleep(std::time::Duration::from_secs(20));
-            Ok(())
-        }
+        // Beside the desktop window of a PC, and its files.
+        #[cfg(windows)]
+        ["session", port, id, name] => session::run(port, id, name),
+        ["files", id, name] => ui::run(None, Some((id.to_string(), name.to_string()))),
         ["copy", dir, port, id, way, src, name, dst] => copy(dir, port, id, way, src, name, dst),
         ["ctl", dir, port, op] => ctl(dir, port, op),
         _ => Err(anyhow::anyhow!("unknown command")),

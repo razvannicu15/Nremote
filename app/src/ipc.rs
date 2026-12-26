@@ -89,7 +89,7 @@ async fn run(n: &Arc<Node>, op: Op) -> Result<Value> {
         Op::Rename { id, name } => json!(n.rename(&id, &name)?),
         Op::Remove { id } => json!(n.remove(&id).await?),
         Op::Stay { on } => json!(n.set_stay(on)?),
-        Op::Update => json!(n.install_now.notify_one()),
+        Op::Update => json!(n.update_now()),
         Op::Files { .. } => bail!("not here"),
     })
 }

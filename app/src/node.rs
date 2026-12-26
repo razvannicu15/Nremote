@@ -4,7 +4,7 @@
 use std::{
     collections::HashMap,
     path::PathBuf,
-    sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}},
+    sync::{Arc, Mutex, atomic::{AtomicBool, AtomicUsize, Ordering}},
     time::{Duration, Instant},
 };
 
@@ -57,6 +57,9 @@ pub struct View {
     pub version: String,
     #[serde(default)]
     pub update: Option<String>,
+    /// checking, downloading, ready, installing, latest, error
+    #[serde(default)]
+    pub update_state: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -90,6 +93,9 @@ pub struct Node {
     /// A newer version, downloaded and checked.
     pub update: Mutex<Option<String>>,
     pub install_now: tokio::sync::Notify,
+    /// The user pressed the button: no waiting for a quiet moment.
+    pub asked: AtomicBool,
+    update_state: Mutex<&'static str>,
     engine_port: u16,
 }
 
@@ -144,6 +150,8 @@ impl Node {
             window: Default::default(),
             update: Default::default(),
             install_now: Default::default(),
+            asked: AtomicBool::new(false),
+            update_state: Default::default(),
             engine_port,
         });
         tokio::spawn(n.clone().accept());
@@ -496,6 +504,19 @@ impl Node {
         .context("no answer")?
     }
 
+    pub fn set_update(&self, s: &'static str) {
+        *self.update_state.lock().unwrap() = s;
+        if s == "latest" || s == "error" {
+            self.asked.store(false, Ordering::SeqCst);
+        }
+    }
+
+    pub fn update_now(&self) {
+        self.asked.store(true, Ordering::SeqCst);
+        self.set_update("checking");
+        self.install_now.notify_one();
+    }
+
     /// Without an id: this PC.
     pub fn rename(&self, id: &str, name: &str) -> Result<()> {
         let id = if id.is_empty() { self.ep.id() } else { id.parse()? };
@@ -692,6 +713,7 @@ impl Node {
             stay: s.stay,
             version: crate::update::VERSION.into(),
             update: self.update.lock().unwrap().clone(),
+            update_state: self.update_state.lock().unwrap().to_string(),
         }
     }
 }
