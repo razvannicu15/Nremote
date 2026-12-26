@@ -1,0 +1,23 @@
+name: site
+# Looks at what noraz.ro answers, without building anything.
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/site.yml]
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          SIGN_KEY: ${{ secrets.SIGN_KEY }}
+        run: |
+          pip install -q cryptography
+          A=$(python3 tool/release.py keys | sed -n 's/^NREMOTE_ACCESS=//p'); echo "::add-mask::$A"
+          U=https://noraz.ro/nremote
+          look() { echo "== $1"; shift; curl -sS -D h -o b -w 'HTTP %{http_code} %{size_download} b\n' "$@"; grep -iE '^(server|content-type|x-|cf-|set-cookie)' h | cut -c1-90; head -c 260 b | tr '\r\n' '  '; echo; }
+          look version -A Nremote -H "X-Nremote: $A" "$U/get.php?f=version"
+          look "version, browser name" -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" -H "X-Nremote: $A" "$U/get.php?f=version"
+          look page -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" "$U/"
+          look ncommander -A Ncommander "https://noraz.ro/ncommander/version.json"
+          for f in private/config.php private/version.json lib.php .ftp-deploy-sync-state.json; do look "$f" -A Mozilla/5.0 "$U/$f"; done
