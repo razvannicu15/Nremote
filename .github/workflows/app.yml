@@ -43,6 +43,13 @@ jobs:
       - name: The whole way
         timeout-minutes: 14
         run: installer\check.ps1
+      - name: Pictures to the shots branch
+        if: always()
+        working-directory: app/shots
+        run: |
+          git init -q -b shots; git add -A
+          git -c user.name=norAz -c user.email=razvannicu15@users.noreply.github.com commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
