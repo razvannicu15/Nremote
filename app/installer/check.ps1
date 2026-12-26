@@ -1,0 +1,69 @@
+# The whole way, on a clean Windows: install, two "PCs", code, desktop, remove.
+$ErrorActionPreference = 'Stop'
+$exe = "$env:ProgramFiles\Nremote\Nremote.exe"
+$main = "$env:ProgramData\Nremote"; $two = "$env:RUNNER_TEMP\two"
+New-Item -ItemType Directory -Force shots, $two | Out-Null
+function Ctl($dir, $port, $op) {
+  $j = $op | ConvertTo-Json -Compress
+  $si = [Diagnostics.ProcessStartInfo]::new($exe); 'ctl', $dir, "$port", $j | % { $si.ArgumentList.Add($_) }
+  $si.RedirectStandardOutput = $true; $si.RedirectStandardError = $true; $si.StandardOutputEncoding = [Text.Encoding]::UTF8
+  $p = [Diagnostics.Process]::Start($si); $o = $p.StandardOutput.ReadToEnd(); $e = $p.StandardError.ReadToEnd(); $p.WaitForExit()
+  if ($p.ExitCode) { throw "ctl $j : $e" }
+  $o | ConvertFrom-Json
+}
+function Until($what, $sec, $f) {
+  $t = Get-Date
+  while (((Get-Date) - $t).TotalSeconds -lt $sec) { try { $r = & $f; if ($r) { "OK  $what ($([int]((Get-Date) - $t).TotalSeconds) s)" | Out-Host; return $r } } catch { $last = $_ }; Start-Sleep 1 }
+  throw "FAILED: $what $last"
+}
+function Shot($name) {
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $b = [Windows.Forms.SystemInformation]::VirtualScreen
+  $i = [Drawing.Bitmap]::new($b.Width, $b.Height); $g = [Drawing.Graphics]::FromImage($i)
+  $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\shots\$name.png")
+}
+$log = { Get-Content "$main\nremote.log" -ErrorAction SilentlyContinue }
+try {
+  Start-Process installer\out\Nremote-setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /LOG=setup.log' -Wait
+  if ((Get-Service Nremote).Status -ne 'Running') { throw 'service' }
+  $a = { Ctl $main 47823 @{op = 'view'} }; $b = { Ctl $two 47900 @{op = 'view'} }
+  $null = Until 'service answers and shows a code' 60 { (& $a).code }
+  $null = Until 'engine takes its settings' 240 { (& $log) -match 'engine ready' }
+  "engine from the network:"; & icacls $main; & icacls "$main\ui.key"; & icacls "$main\state.json"
+
+  $env:NREMOTE_NAME = 'AL-DOILEA'
+  $n = Start-Process $exe "node `"$two`" 47900" -PassThru
+  $code = Until 'second PC shows a code' 60 { (& $b).code }
+  try { Ctl $main 47823 @{op = 'peek'; code = 'ABCDE-23456'}; throw 'x' } catch { if ("$_" -notmatch 'code') { throw "a wrong code must be refused: $_" } else { 'OK  wrong code refused' } }
+  $name = Until 'code leads to the second PC' 90 { Ctl $main 47823 @{op = 'peek'; code = $code} }
+  if ($name -ne 'AL-DOILEA') { throw "name: $name" }
+  $null = Ctl $main 47823 @{op = 'add'; code = $code}
+  $null = Until 'both see each other on' 60 { (& $a).peers[0].status -eq 'on' -and (& $b).peers[0].status -eq 'on' }
+  if ((& $a).code -or (& $b).code) { throw 'the code must be gone' }
+  "relay: $((& $a).peers[0].relay)"
+
+  Start-Process $exe; Start-Sleep 8; Shot 'window'
+  # From the second PC to the desktop of the first, through the link.
+  $id = (& $b).peers[0].id
+  $o = Ctl $two 47900 @{op = 'open'; id = $id}
+  Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--connect 127.0.0.1:$($o.port) --password $($o.password)"
+  Start-Sleep 25; Shot 'desktop'
+  Get-NetTCPConnection -RemotePort $o.port -ErrorAction SilentlyContinue | Format-Table | Out-Host
+  Get-NetTCPConnection -RemotePort 21118 -ErrorAction SilentlyContinue | Format-Table | Out-Host
+  $null = Until 'desktop goes through Nremote' 20 { Get-NetTCPConnection -RemotePort 21118 -State Established -ErrorAction SilentlyContinue }
+  & powercfg /requests | Out-Host
+  Get-Process rustdesk | Select-Object Id, SessionId, MainWindowTitle | Out-Host
+
+  $null = Ctl $main 47823 @{op = 'stay'; on = $true}; if (-not (& $a).stay) { throw 'stay' }
+  $null = Ctl $main 47823 @{op = 'stay'; on = $false}
+  $null = Ctl $main 47823 @{op = 'wake'; id = (& $a).peers[0].id}
+  Restart-Service Nremote
+  $null = Until 'link comes back after a restart' 90 { (& $a).peers[0].status -eq 'on' }
+  $null = Ctl $main 47823 @{op = 'remove'; id = (& $a).peers[0].id}
+  $null = Until 'removed PC starts over with a code' 60 { (& $b).code -and -not (& $b).peers }
+  if ((& $a).peers) { throw 'still listed' }
+} finally {
+  Shot 'end'
+  '--- log'; & $log; '--- setup'; Get-Content setup.log -Tail 25 -ErrorAction SilentlyContinue
+  Get-Content "$env:windir\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config\RustDesk2.toml" -ErrorAction SilentlyContinue
+}

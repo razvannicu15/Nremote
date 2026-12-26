@@ -1,0 +1,92 @@
+; Built by GitHub: ISCC /DVersion=x /DEngine=rustdesk-….exe nremote.iss
+[Setup]
+AppId={{8F0B6A53-6C0E-4C52-9B7E-7A1B0E2D51C4}
+AppName=Nremote
+AppVersion={#Version}
+AppPublisher=norAz
+DefaultDirName={autopf}\Nremote
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+DisableReadyPage=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputBaseFilename=Nremote-setup
+OutputDir=out
+SetupIconFile=..\icon.ico
+UninstallDisplayIcon={app}\Nremote.exe
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=force
+RestartApplications=no
+
+[Files]
+Source: "Nremote.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Engine}"; DestDir: "{tmp}"; DestName: "engine.exe"; Flags: deleteafterinstall
+
+[Icons]
+Name: "{autoprograms}\Nremote"; Filename: "{app}\Nremote.exe"
+Name: "{autodesktop}\Nremote"; Filename: "{app}\Nremote.exe"
+
+[Run]
+Filename: "{app}\Nremote.exe"; Description: "Nremote"; Flags: postinstall nowait skipifsilent runasoriginaluser
+
+[UninstallRun]
+Filename: "{app}\Nremote.exe"; Parameters: "uninstall"; RunOnceId: "service"; Flags: runhidden waituntilterminated
+Filename: "{commonpf64}\RustDesk\rustdesk.exe"; Parameters: "--uninstall"; RunOnceId: "engine"; Flags: runhidden waituntilterminated skipifdoesntexist
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{commonappdata}\Nremote"
+
+[Code]
+function EngineExe: String;
+begin
+  Result := ExpandConstant('{commonpf64}\RustDesk\rustdesk.exe');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  R: Integer;
+begin
+  if FileExists(ExpandConstant('{app}\Nremote.exe')) then begin
+    Exec(ExpandConstant('{app}\Nremote.exe'), 'stop', '', SW_HIDE, ewWaitUntilTerminated, R);
+    Exec('taskkill', '/F /IM Nremote.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  end;
+  Result := '';
+end;
+
+procedure InstallEngine;
+var
+  V: String;
+  I, R: Integer;
+begin
+  if GetVersionNumbersString(EngineExe, V) and (Pos('{#EngineVersion}', V) = 1) then
+    Exit;
+  WizardForm.StatusLabel.Caption := 'Se instalează motorul de desktop...';
+  Exec(ExpandConstant('{tmp}\engine.exe'), '--silent-install printer=0', '', SW_HIDE, ewWaitUntilTerminated, R);
+  { It unpacks itself and goes on in the background. }
+  for I := 1 to 90 do begin
+    if FileExists(EngineExe) and RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\RustDesk') then
+      Break;
+    Sleep(1000);
+  end;
+  Sleep(3000);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  R: Integer;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  InstallEngine;
+  { Only Nremote shows up in Windows. }
+  DeleteFile(ExpandConstant('{commondesktop}\RustDesk.lnk'));
+  DeleteFile(ExpandConstant('{commonstartup}\RustDesk Tray.lnk'));
+  DelTree(ExpandConstant('{commonprograms}\RustDesk'), True, True, True);
+  WizardForm.StatusLabel.Caption := 'Se pornește Nremote...';
+  if not Exec(ExpandConstant('{app}\Nremote.exe'), 'install "' + ExpandConstant('{username}') + '"', '', SW_HIDE, ewWaitUntilTerminated, R) or (R <> 0) then
+    MsgBox('Serviciul Nremote nu a pornit. Repornește PC-ul și instalează din nou.', mbError, MB_OK);
+end;

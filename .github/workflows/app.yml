@@ -1,0 +1,55 @@
+name: app
+on:
+  push:
+    branches: [main]
+    paths: [app/**, .github/workflows/app.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  ENGINE_VERSION: 1.5.0
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+        shell: pwsh
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Installer
+        run: |
+          $exe = Get-ChildItem target -Recurse -Filter Nremote.exe | Where-Object FullName -match 'release' | Select-Object -First 1
+          Copy-Item $exe.FullName installer\Nremote.exe
+          $e = "rustdesk-$env:ENGINE_VERSION-x86_64.exe"
+          curl.exe -fsSL --retry 5 -o "installer\$e" "https://github.com/rustdesk/rustdesk/releases/download/$env:ENGINE_VERSION/$e"
+          $h = (Get-FileHash "installer\$e").Hash.ToLower(); "engine sha256 $h"
+          $want = (Get-Content installer\engine.sha256 -ErrorAction SilentlyContinue)
+          if ($want -and $want.Trim() -ne $h) { throw 'the engine is not the one that was checked' }
+          Get-AuthenticodeSignature "installer\$e" | Format-List Status, @{n='By';e={$_.SignerCertificate.Subject}}
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress | Select-Object -Last 2 }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source ?? "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc /Q "/DVersion=$v" "/DEngine=$e" "/DEngineVersion=$env:ENGINE_VERSION" installer\nremote.iss
+          if ($LASTEXITCODE) { throw 'installer' }
+      - name: The whole way
+        run: installer\check.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: app/shots
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest *> $null; if ($LASTEXITCODE) { gh release create latest --title Nremote --notes "Nremote" }
+          gh release upload latest installer\out\Nremote-setup.exe --clobber

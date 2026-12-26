@@ -1,0 +1,91 @@
+//! The window and the service talk over a local port, with a key only this
+//! PC's user (and administrators) can read.
+
+use std::{
+    io::{BufRead, BufReader, Write},
+    net::TcpStream,
+    path::Path,
+    sync::Arc,
+    time::Duration,
+};
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
+
+use crate::node::Node;
+
+pub const PORT: u16 = 47823;
+pub const TOKEN: &str = "ui.key";
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(tag = "op", rename_all = "lowercase")]
+pub enum Op {
+    View,
+    Open { id: String },
+    Wake { id: String },
+    Peek { code: String },
+    Add { code: String },
+    Remove { id: String },
+    Stay { on: bool },
+}
+
+#[derive(Serialize, Deserialize)]
+struct Ask {
+    key: String,
+    #[serde(flatten)]
+    op: Op,
+}
+
+pub async fn serve(node: Arc<Node>, port: u16, key: String) -> Result<()> {
+    let l = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    loop {
+        let Ok((tcp, _)) = l.accept().await else { continue };
+        let (node, key) = (node.clone(), key.clone());
+        tokio::spawn(async move {
+            let (rx, mut tx) = tcp.into_split();
+            let mut line = String::new();
+            let mut rx = tokio::io::BufReader::new(rx.take(64 * 1024));
+            let read = tokio::time::timeout(Duration::from_secs(5), rx.read_line(&mut line));
+            if !matches!(read.await, Ok(Ok(n)) if n > 0) {
+                return;
+            }
+            let r = match serde_json::from_str::<Ask>(&line) {
+                Ok(a) if a.key == key => run(&node, a.op).await,
+                _ => Err(anyhow!("refused")),
+            };
+            let v = match r {
+                Ok(v) => json!({ "ok": v }),
+                Err(e) => json!({ "err": format!("{e:#}") }),
+            };
+            let _ = tx.write_all(format!("{v}\n").as_bytes()).await;
+        });
+    }
+}
+
+async fn run(n: &Arc<Node>, op: Op) -> Result<Value> {
+    Ok(match op {
+        Op::View => serde_json::to_value(n.view())?,
+        Op::Open { id } => serde_json::to_value(n.open(&id).await?)?,
+        Op::Wake { id } => json!(n.wake(&id).await?),
+        Op::Peek { code } => json!(n.join(code, false).await?),
+        Op::Add { code } => json!(n.join(code, true).await?),
+        Op::Remove { id } => json!(n.remove(&id).await?),
+        Op::Stay { on } => json!(n.set_stay(on)?),
+    })
+}
+
+pub fn call<T: DeserializeOwned>(dir: &Path, port: u16, op: Op) -> Result<T> {
+    let key = std::fs::read_to_string(dir.join(TOKEN)).context("key")?.trim().to_string();
+    let mut s = TcpStream::connect(("127.0.0.1", port)).context("service")?;
+    s.set_read_timeout(Some(Duration::from_secs(90)))?;
+    s.write_all(format!("{}\n", serde_json::to_string(&Ask { key, op })?).as_bytes())?;
+    let mut line = String::new();
+    BufReader::new(s).read_line(&mut line)?;
+    let mut v: Value = serde_json::from_str(&line)?;
+    if let Some(e) = v.get("err").and_then(|e| e.as_str()) {
+        bail!("{e}");
+    }
+    Ok(serde_json::from_value(v["ok"].take())?)
+}

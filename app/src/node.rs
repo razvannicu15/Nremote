@@ -1,0 +1,546 @@
+//! The part that always runs: keeps a direct, encrypted link to every PC in the
+//! list, carries the desktop through it, and wakes PCs that sleep.
+
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}},
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context, Result, anyhow, bail};
+use iroh::{
+    Endpoint, EndpointId,
+    endpoint::{Connection, ConnectionError, QuicTransportConfig, RecvStream, SendStream, VarInt, presets},
+};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use tokio::{net::{TcpListener, TcpStream}, sync::watch, time::{sleep, timeout}};
+
+use crate::{os, state::{CodeKeys, Member, State}};
+
+const ALPN: &[u8] = b"noraz/nremote/1";
+const ALPN_PAIR: &[u8] = b"noraz/nremote/pair/1";
+/// Answers to a PC that isn't in the list: not known here (yet), or taken off.
+const UNKNOWN: u32 = 1;
+const REMOVED: u32 = 2;
+const MAX_MSG: usize = 256 * 1024;
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    On,
+    Waking,
+    Sleep,
+    Off,
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct PeerView {
+    pub id: String,
+    pub name: String,
+    pub status: Status,
+    /// Goes through a relay, not straight.
+    #[serde(default)]
+    pub relay: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct View {
+    pub name: String,
+    pub code: Option<String>,
+    pub code_left: u64,
+    pub peers: Vec<PeerView>,
+    pub stay: bool,
+    pub version: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Opened {
+    pub port: u16,
+    pub password: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Join {
+    proof: String,
+    /// Empty: only asks who is there. Otherwise the list to enter.
+    list: Vec<Member>,
+}
+
+pub struct Node {
+    ep: Endpoint,
+    pub st: Mutex<State>,
+    links: Mutex<HashMap<EndpointId, Connection>>,
+    said: Mutex<HashMap<EndpointId, Status>>,
+    waking: Mutex<HashMap<EndpointId, Instant>>,
+    doors: Mutex<HashMap<EndpointId, u16>>,
+    changed: watch::Sender<u64>,
+    /// Desktop connections other PCs have open to this one.
+    pub guests: AtomicUsize,
+    engine_port: u16,
+}
+
+fn builder() -> iroh::endpoint::Builder {
+    let t = QuicTransportConfig::builder()
+        .keep_alive_interval(Duration::from_secs(4))
+        .max_idle_timeout(Some(Duration::from_secs(14).try_into().expect("in range")))
+        .stream_receive_window(VarInt::from_u32(8 << 20))
+        .receive_window(VarInt::from_u32(32 << 20))
+        .build();
+    Endpoint::builder(presets::N0).transport_config(t)
+}
+
+async fn send<T: Serialize>(tx: &mut SendStream, v: &T) -> Result<()> {
+    tx.write_all(&serde_json::to_vec(v)?).await?;
+    tx.finish()?;
+    Ok(())
+}
+
+async fn recv<T: DeserializeOwned>(rx: &mut RecvStream) -> Result<T> {
+    Ok(serde_json::from_slice(&rx.read_to_end(MAX_MSG).await?)?)
+}
+
+/// One question, one answer.
+async fn ask<Q: Serialize, A: DeserializeOwned>(c: &Connection, op: u8, q: &Q) -> Result<A> {
+    timeout(Duration::from_secs(15), async {
+        let (mut tx, mut rx) = c.open_bi().await?;
+        tx.write_all(&[op]).await?;
+        send(&mut tx, q).await?;
+        recv(&mut rx).await
+    })
+    .await
+    .context("no answer")?
+}
+
+impl Node {
+    pub async fn start(dir: PathBuf, engine_port: u16) -> Result<Arc<Self>> {
+        let name = std::env::var("NREMOTE_NAME").unwrap_or_else(|_| os::pc_name());
+        let st = State::load(dir, &name, os::macs())?;
+        let ep = builder().secret_key(st.key()?).alpns(vec![ALPN.to_vec()]).bind().await?;
+        let n = Arc::new(Self {
+            ep,
+            st: Mutex::new(st),
+            links: Default::default(),
+            said: Default::default(),
+            waking: Default::default(),
+            doors: Default::default(),
+            changed: watch::channel(0).0,
+            guests: AtomicUsize::new(0),
+            engine_port,
+        });
+        tokio::spawn(n.clone().accept());
+        tokio::spawn(n.clone().keep_links());
+        tokio::spawn(n.clone().offer_code());
+        Ok(n)
+    }
+
+    /// Changes the state, saves it and tells everyone.
+    fn edit<R>(&self, f: impl FnOnce(&mut State) -> R) -> Result<R> {
+        let r = {
+            let mut s = self.st.lock().unwrap();
+            let r = f(&mut s);
+            s.save()?;
+            r
+        };
+        self.changed.send_modify(|n| *n += 1);
+        Ok(r)
+    }
+
+    /// Tries the missing links again now (after waking up, for one).
+    pub fn poke(&self) {
+        self.changed.send_modify(|n| *n += 1);
+    }
+
+    fn link(&self, id: &EndpointId) -> Option<Connection> {
+        self.links.lock().unwrap().get(id).filter(|c| c.close_reason().is_none()).cloned()
+    }
+
+    // ---- links with the listed PCs
+
+    async fn accept(self: Arc<Self>) {
+        while let Some(inc) = self.ep.accept().await {
+            let n = self.clone();
+            tokio::spawn(async move {
+                // Stray packets end here as errors; there is nobody to answer.
+                let Ok(c) = inc.await else { return };
+                let id = c.remote_id();
+                let known = n.st.lock().unwrap().find(&id).map(|m| m.removed);
+                match known {
+                    Some(false) => n.serve(c).await,
+                    Some(true) => c.close(REMOVED.into(), b"removed"),
+                    None => c.close(UNKNOWN.into(), b"unknown"),
+                }
+            });
+        }
+    }
+
+    async fn serve(self: Arc<Self>, c: Connection) {
+        let id = c.remote_id();
+        // If it answers us, our own link to it may be waiting for a retry.
+        if self.link(&id).is_none() {
+            self.poke();
+        }
+        while let Ok((tx, rx)) = c.accept_bi().await {
+            // Checked for every request: a removed PC loses access at once.
+            if !self.st.lock().unwrap().is_peer(&id) {
+                c.close(REMOVED.into(), b"removed");
+                return;
+            }
+            let n = self.clone();
+            tokio::spawn(async move {
+                if let Err(e) = n.answer(id, tx, rx).await {
+                    os::log(&format!("request from {}: {e:#}", id.fmt_short()));
+                }
+            });
+        }
+    }
+
+    async fn answer(&self, id: EndpointId, mut tx: SendStream, mut rx: RecvStream) -> Result<()> {
+        let mut op = [0u8; 1];
+        rx.read_exact(&mut op).await?;
+        match op[0] {
+            b'S' => {
+                let list: Vec<Member> = recv(&mut rx).await?;
+                self.take(list)?;
+                let list = self.st.lock().unwrap().members.clone();
+                send(&mut tx, &list).await
+            }
+            b'P' => {
+                let _: () = recv(&mut rx).await?;
+                let p = self.st.lock().unwrap().password.clone();
+                send(&mut tx, &p).await
+            }
+            b'W' => {
+                let macs: Vec<String> = recv(&mut rx).await?;
+                let ok = os::wake(&macs).is_ok();
+                send(&mut tx, &ok).await
+            }
+            b'Z' => {
+                let s: Status = recv(&mut rx).await?;
+                self.said.lock().unwrap().insert(id, s);
+                send(&mut tx, &true).await
+            }
+            // Only ever leads to the desktop engine of this PC.
+            b'T' => {
+                let mut tcp = TcpStream::connect(("127.0.0.1", self.engine_port)).await?;
+                tcp.set_nodelay(true)?;
+                self.guests.fetch_add(1, Ordering::SeqCst);
+                let r = tokio::io::copy_bidirectional(&mut tcp, &mut tokio::io::join(rx, tx)).await;
+                self.guests.fetch_sub(1, Ordering::SeqCst);
+                r.map(|_| ()).map_err(Into::into)
+            }
+            _ => bail!("unknown request"),
+        }
+    }
+
+    fn take(&self, list: Vec<Member>) -> Result<()> {
+        // Compare first: an unchanged list must not start another round.
+        let fresh = {
+            let mut probe = self.st.lock().unwrap().clone();
+            probe.merge(list.clone())
+        };
+        if fresh {
+            self.edit(|s| s.merge(list))?;
+        }
+        Ok(())
+    }
+
+    /// One task for each PC in the list.
+    async fn keep_links(self: Arc<Self>) {
+        let mut tasks: HashMap<EndpointId, tokio::task::JoinHandle<()>> = HashMap::new();
+        let mut rx = self.changed.subscribe();
+        loop {
+            let ids: Vec<EndpointId> = self.st.lock().unwrap().peers().iter().map(|m| m.id).collect();
+            tasks.retain(|id, t| {
+                let keep = ids.contains(id);
+                if !keep {
+                    t.abort();
+                    if let Some(c) = self.links.lock().unwrap().remove(id) {
+                        // Give the news a moment to reach it.
+                        tokio::spawn(async move {
+                            sleep(Duration::from_secs(1)).await;
+                            c.close(0u32.into(), b"bye");
+                        });
+                    }
+                }
+                keep
+            });
+            for id in ids {
+                tasks.entry(id).or_insert_with(|| tokio::spawn(self.clone().keep_link(id)));
+            }
+            if rx.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
+    async fn keep_link(self: Arc<Self>, id: EndpointId) {
+        let mut rx = self.changed.subscribe();
+        loop {
+            if let Ok(Ok(c)) = timeout(Duration::from_secs(20), self.ep.connect(id, ALPN)).await {
+                rx.mark_unchanged();
+                if self.sync(&c).await.is_ok() {
+                    self.links.lock().unwrap().insert(id, c.clone());
+                    self.said.lock().unwrap().remove(&id);
+                    self.waking.lock().unwrap().remove(&id);
+                    loop {
+                        tokio::select! {
+                            _ = c.closed() => break,
+                            _ = rx.changed() => {}
+                            _ = sleep(Duration::from_secs(60)) => {}
+                        }
+                        if self.sync(&c).await.is_err() {
+                            break;
+                        }
+                    }
+                    self.links.lock().unwrap().remove(&id);
+                }
+                if let ConnectionError::ApplicationClosed(a) = c.close_reason().unwrap_or(ConnectionError::TimedOut) {
+                    if a.error_code == VarInt::from_u32(REMOVED) {
+                        os::log("this PC was removed from the list");
+                        let _ = self.edit(|s| s.leave());
+                        return;
+                    }
+                }
+                c.close(0u32.into(), b"again");
+            }
+            let wait = if self.waking.lock().unwrap().contains_key(&id) { 2 } else { 20 };
+            tokio::select! {
+                _ = sleep(Duration::from_secs(wait)) => {}
+                _ = rx.changed() => sleep(Duration::from_millis(500)).await,
+            }
+        }
+    }
+
+    async fn sync(&self, c: &Connection) -> Result<()> {
+        let list = self.st.lock().unwrap().members.clone();
+        let theirs: Vec<Member> = ask(c, b'S', &list).await?;
+        self.take(theirs)
+    }
+
+    /// Tells the others why this PC goes silent.
+    pub async fn farewell(&self, s: Status) {
+        let all: Vec<Connection> = self.links.lock().unwrap().values().cloned().collect();
+        let jobs: Vec<_> = all.into_iter().map(|c| tokio::spawn(async move { let _: Result<bool> = ask(&c, b'Z', &s).await; })).collect();
+        let _ = timeout(Duration::from_millis(1500), async { for j in jobs { let _ = j.await; } }).await;
+    }
+
+    // ---- joining the list
+
+    /// While this PC isn't in a list, it answers at the address its code stands for.
+    async fn offer_code(self: Arc<Self>) {
+        let mut rx = self.changed.subscribe();
+        loop {
+            let code = {
+                let mut s = self.st.lock().unwrap();
+                if s.refresh_code() {
+                    let _ = s.save();
+                }
+                s.code.clone()
+            };
+            let until = async {
+                match &code {
+                    Some(c) => sleep(Duration::from_secs(c.until.saturating_sub(crate::state::now()).clamp(1, 600))).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                _ = until => {}
+                r = async { match &code { Some(c) => self.offer(&c.text).await, None => std::future::pending().await } } => {
+                    if let Err(e) = r {
+                        os::log(&format!("code: {e:#}"));
+                        sleep(Duration::from_secs(10)).await;
+                    }
+                }
+                _ = async {
+                    // Another change must not cut a joining short.
+                    while rx.changed().await.is_ok() {
+                        if self.st.lock().unwrap().code.as_ref().map(|c| &c.text) != code.as_ref().map(|c| &c.text) { break; }
+                    }
+                } => sleep(Duration::from_secs(1)).await,
+            }
+        }
+    }
+
+    async fn offer(&self, code: &str) -> Result<()> {
+        let c = code.to_string();
+        let keys = tokio::task::spawn_blocking(move || CodeKeys::new(&c)).await??;
+        let ep = builder().secret_key(keys.key.clone()).alpns(vec![ALPN_PAIR.to_vec()]).bind().await?;
+        while let Some(inc) = ep.accept().await {
+            let r: Result<bool> = timeout(Duration::from_secs(20), async {
+                let c = inc.await?;
+                let (mut tx, mut rx) = c.accept_bi().await?;
+                let j: Join = recv(&mut rx).await?;
+                if j.proof != keys.proof(&c.remote_id()) {
+                    // One at a time and slowly: guessing leads nowhere.
+                    sleep(Duration::from_secs(2)).await;
+                    bail!("wrong proof");
+                }
+                let joined = !j.list.is_empty();
+                let me = self.st.lock().unwrap().me().clone();
+                if joined && !j.list.iter().any(|m| m.id == me.id && !m.removed) {
+                    bail!("not in the list");
+                }
+                send(&mut tx, &me).await?;
+                let _ = timeout(Duration::from_secs(3), c.closed()).await;
+                if joined {
+                    self.edit(|s| s.merge(j.list))?;
+                }
+                Ok(joined)
+            })
+            .await
+            .unwrap_or_else(|_| Err(anyhow!("too slow")));
+            match r {
+                Ok(true) => break,
+                Ok(false) => {}
+                Err(e) => os::log(&format!("joining: {e:#}")),
+            }
+        }
+        ep.close().await;
+        Ok(())
+    }
+
+    /// Asks the PC behind a code who it is; with `add`, puts it in the list.
+    pub async fn join(&self, code: String, add: bool) -> Result<String> {
+        let keys = tokio::task::spawn_blocking(move || CodeKeys::new(&code)).await?.context("code")?;
+        let c = timeout(Duration::from_secs(25), self.ep.connect(keys.key.public(), ALPN_PAIR)).await.context("code")?.context("code")?;
+        let proof = keys.proof(&self.ep.id());
+        let who = Self::join_ask(&c, Join { proof: proof.clone(), list: vec![] }).await?;
+        c.close(0u32.into(), b"ok");
+        if who.id == self.ep.id() {
+            bail!("code");
+        }
+        if add {
+            let mut next = self.st.lock().unwrap().clone();
+            next.add(who.id, who.name.clone(), who.macs.clone(), who.rev);
+            let c = timeout(Duration::from_secs(25), self.ep.connect(keys.key.public(), ALPN_PAIR)).await.context("code")?.context("code")?;
+            let again = Self::join_ask(&c, Join { proof, list: next.members.clone() }).await?;
+            if again.id != who.id {
+                bail!("code");
+            }
+            self.edit(|s| s.merge(next.members))?;
+            c.close(0u32.into(), b"ok");
+        }
+        Ok(who.name)
+    }
+
+    async fn join_ask(c: &Connection, j: Join) -> Result<Member> {
+        timeout(Duration::from_secs(15), async {
+            let (mut tx, mut rx) = c.open_bi().await?;
+            send(&mut tx, &j).await?;
+            recv(&mut rx).await
+        })
+        .await
+        .context("no answer")?
+    }
+
+    pub async fn remove(&self, id: &str) -> Result<()> {
+        let id: EndpointId = id.parse()?;
+        let link = self.link(&id);
+        self.edit(|s| s.remove(&id))?;
+        // Tell it, so it can start over with a new code.
+        if let Some(c) = link {
+            let list = self.st.lock().unwrap().members.clone();
+            let _: Result<Vec<Member>> = ask(&c, b'S', &list).await;
+        }
+        Ok(())
+    }
+
+    // ---- desktop and waking
+
+    /// Opens a local door that leads to the other PC's desktop.
+    pub async fn open(self: &Arc<Self>, id: &str) -> Result<Opened> {
+        let id: EndpointId = id.parse()?;
+        let c = self.link(&id).context("offline")?;
+        let password: String = ask(&c, b'P', &()).await?;
+        if let Some(p) = self.doors.lock().unwrap().get(&id) {
+            return Ok(Opened { port: *p, password });
+        }
+        let want = self.edit(|s| s.port(&id))?;
+        let l = match TcpListener::bind(("127.0.0.1", want)).await {
+            Ok(l) => l,
+            Err(_) => TcpListener::bind(("127.0.0.1", 0)).await?,
+        };
+        let port = l.local_addr()?.port();
+        self.doors.lock().unwrap().insert(id, port);
+        let n = self.clone();
+        tokio::spawn(async move {
+            while let Ok((mut tcp, _)) = l.accept().await {
+                let Some(c) = n.link(&id) else { continue };
+                tokio::spawn(async move {
+                    let r: Result<()> = async {
+                        tcp.set_nodelay(true)?;
+                        let (mut tx, rx) = c.open_bi().await?;
+                        tx.write_all(b"T").await?;
+                        tokio::io::copy_bidirectional(&mut tcp, &mut tokio::io::join(rx, tx)).await?;
+                        Ok(())
+                    }
+                    .await;
+                    if let Err(e) = r {
+                        os::log(&format!("desktop: {e:#}"));
+                    }
+                });
+            }
+            n.doors.lock().unwrap().remove(&id);
+        });
+        Ok(Opened { port, password })
+    }
+
+    /// Wake-on-LAN only works inside a network, so every PC that is on sends it too.
+    pub async fn wake(&self, id: &str) -> Result<()> {
+        let id: EndpointId = id.parse()?;
+        let macs = self.st.lock().unwrap().find(&id).map(|m| m.macs.clone()).unwrap_or_default();
+        self.waking.lock().unwrap().insert(id, Instant::now());
+        self.poke();
+        let _ = os::wake(&macs);
+        let all: Vec<Connection> = self.links.lock().unwrap().values().cloned().collect();
+        for c in all {
+            let macs = macs.clone();
+            tokio::spawn(async move { let _: Result<bool> = ask(&c, b'W', &macs).await; });
+        }
+        Ok(())
+    }
+
+    pub fn set_stay(&self, on: bool) -> Result<()> {
+        let old = self.st.lock().unwrap().lid;
+        let lid = os::lid(on, old);
+        self.edit(|s| {
+            s.stay = on;
+            s.lid = lid;
+        })
+    }
+
+    pub fn view(&self) -> View {
+        self.waking.lock().unwrap().retain(|_, t| t.elapsed() < Duration::from_secs(60));
+        let s = self.st.lock().unwrap();
+        let waking = self.waking.lock().unwrap();
+        let said = self.said.lock().unwrap();
+        let mut peers: Vec<PeerView> = s
+            .peers()
+            .into_iter()
+            .map(|m| {
+                let c = self.link(&m.id);
+                PeerView {
+                    status: match (&c, waking.contains_key(&m.id)) {
+                        (Some(_), _) => Status::On,
+                        (None, true) => Status::Waking,
+                        _ => said.get(&m.id).copied().unwrap_or(Status::Unknown),
+                    },
+                    relay: c.is_some_and(|c| c.paths().iter().any(|p| p.is_selected() && p.is_relay())),
+                    id: m.id.to_string(),
+                    name: m.name,
+                }
+            })
+            .collect();
+        peers.sort_by_key(|p| p.name.to_lowercase());
+        View {
+            name: s.me().name.clone(),
+            code: s.code.as_ref().map(|c| c.text.clone()),
+            code_left: s.code.as_ref().map_or(0, |c| c.until.saturating_sub(crate::state::now())),
+            peers,
+            stay: s.stay,
+            version: env!("CARGO_PKG_VERSION").into(),
+        }
+    }
+}

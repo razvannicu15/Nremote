@@ -1,0 +1,636 @@
+//! The window: the list of PCs, adding one, settings.
+
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, mpsc},
+    time::Duration,
+};
+
+use anyhow::Result;
+use eframe::egui::{
+    self, Align, Align2, Button, Color32, CornerRadius, CursorIcon, FontData, FontDefinitions, FontFamily, FontId, Frame, Layout, Margin, Pos2, Rect, Response,
+    RichText, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, ViewportBuilder, vec2,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    ipc::{self, Op},
+    node::{Opened, PeerView, Status, View},
+    os,
+};
+
+const BOLD: &str = "bold";
+
+#[derive(Clone, Copy)]
+struct Look {
+    bg: Color32,
+    sf: Color32,
+    ln: Color32,
+    tx: Color32,
+    mu: Color32,
+    ac: Color32,
+    on: Color32,
+    sel: Color32,
+    ok: Color32,
+    sl: Color32,
+    dg: Color32,
+}
+
+const fn c(h: u32) -> Color32 {
+    Color32::from_rgb((h >> 16) as u8, (h >> 8) as u8, h as u8)
+}
+
+const LIGHT: Look = Look { bg: c(0xebeff5), sf: c(0xffffff), ln: c(0xd3dae4), tx: c(0x17202c), mu: c(0x566273), ac: c(0x0f56c4), on: c(0xffffff), sel: c(0xd6e4fa), ok: c(0x1b7040), sl: c(0x855400), dg: c(0xb3202a) };
+const DARK: Look = Look { bg: c(0x14171c), sf: c(0x1c2026), ln: c(0x343b45), tx: c(0xe7ebf0), mu: c(0xa3aebc), ac: c(0x8db5ff), on: c(0x0a1a36), sel: c(0x29416c), ok: c(0x67d095), sl: c(0xe8b860), dg: c(0xff9a94) };
+
+/// This user's choices for the window.
+#[derive(Clone, Serialize, Deserialize)]
+struct Prefs {
+    en: bool,
+    dark: bool,
+}
+
+impl Prefs {
+    fn file() -> PathBuf {
+        std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("Nremote").join("window.json")
+    }
+    fn load() -> Self {
+        std::fs::read(Self::file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Self { en: false, dark: false })
+    }
+    fn save(&self) {
+        let f = Self::file();
+        let _ = std::fs::create_dir_all(f.parent().unwrap());
+        let _ = std::fs::write(f, serde_json::to_vec(self).unwrap_or_default());
+    }
+}
+
+#[derive(PartialEq, Clone, Copy)]
+enum Screen {
+    List,
+    Add,
+    Settings,
+}
+
+enum Done {
+    Peeked(Result<String>),
+    Added(Result<String>),
+    Opened(Result<()>),
+}
+
+struct App {
+    prefs: Prefs,
+    screen: Screen,
+    view: Arc<Mutex<Option<View>>>,
+    demo: bool,
+    code: String,
+    /// The PC behind the code, waiting for a yes.
+    found: Option<String>,
+    busy: bool,
+    error: Option<&'static str>,
+    opening: Option<String>,
+    removing: Option<PeerView>,
+    tx: mpsc::Sender<Done>,
+    rx: mpsc::Receiver<Done>,
+}
+
+fn call<T: serde::de::DeserializeOwned>(op: Op) -> Result<T> {
+    ipc::call(&os::data_dir(), ipc::PORT, op)
+}
+
+pub fn run(demo: Option<String>) -> Result<()> {
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png"))?;
+    let o = eframe::NativeOptions {
+        viewport: ViewportBuilder::default().with_title("Nremote").with_inner_size([940.0, 640.0]).with_min_inner_size([520.0, 420.0]).with_icon(icon),
+        #[cfg(windows)]
+        renderer: eframe::Renderer::Wgpu,
+        ..Default::default()
+    };
+    eframe::run_native("Nremote", o, Box::new(move |cc| Ok(Box::new(App::new(cc, demo))))).map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext, demo: Option<String>) -> Self {
+        fonts(&cc.egui_ctx);
+        let view = Arc::new(Mutex::new(None));
+        let (tx, rx) = mpsc::channel();
+        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, tx, rx };
+        if let Some(d) = demo {
+            a.set_demo(&d);
+        } else {
+            let ctx = cc.egui_ctx.clone();
+            std::thread::spawn(move || {
+                loop {
+                    let v: Option<View> = call(Op::View).ok();
+                    *view.lock().unwrap() = v;
+                    ctx.request_repaint();
+                    std::thread::sleep(Duration::from_millis(900));
+                }
+            });
+        }
+        a
+    }
+
+    fn set_demo(&mut self, d: &str) {
+        let p = |name: &str, status| PeerView { id: name.into(), name: name.into(), status, relay: false };
+        let alone = d.contains("alone");
+        self.prefs = Prefs { en: d.contains("en"), dark: d.contains("dark") };
+        self.screen = if d.contains("add") { Screen::Add } else if d.contains("set") { Screen::Settings } else { Screen::List };
+        self.found = d.contains("found").then(|| "PC-SERVICIU".into());
+        *self.view.lock().unwrap() = Some(View {
+            name: "PC-ACASA".into(),
+            code: alone.then(|| "K7QMR-2XPFH".into()),
+            code_left: 23 * 3600,
+            peers: if alone { vec![] } else { vec![p("AIO-GARAJ", Status::Sleep), p("LAPTOP-1", Status::On), p("LAPTOP-2", Status::Waking), p("LAPTOP-3", Status::Off), p("PC-SERVICIU", Status::On)] },
+            stay: true,
+            version: env!("CARGO_PKG_VERSION").into(),
+        });
+    }
+
+    fn t(&self, ro: &'static str, en: &'static str) -> &'static str {
+        if self.prefs.en { en } else { ro }
+    }
+
+    fn job(&self, ctx: &egui::Context, f: impl FnOnce() -> Done + Send + 'static) {
+        if self.demo {
+            return;
+        }
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(f());
+            ctx.request_repaint();
+        });
+    }
+
+    fn fire(&self, op: Op) {
+        if !self.demo {
+            std::thread::spawn(move || call::<serde_json::Value>(op));
+        }
+    }
+
+    fn go(&mut self, s: Screen) {
+        self.screen = s;
+        self.error = None;
+        self.found = None;
+        self.code.clear();
+    }
+
+    fn results(&mut self) {
+        while let Ok(d) = self.rx.try_recv() {
+            self.busy = false;
+            let mut code_error = |e: anyhow::Error| {
+                let e = format!("{e:#}");
+                self.error = Some(if e.contains("code") { "code" } else { "net" });
+            };
+            match d {
+                Done::Peeked(Ok(n)) => self.found = Some(n),
+                Done::Added(Ok(_)) => self.go(Screen::List),
+                Done::Peeked(Err(e)) => code_error(e),
+                Done::Added(Err(e)) => {
+                    code_error(e);
+                    self.found = None;
+                }
+                Done::Opened(r) => {
+                    self.opening = None;
+                    self.error = r.err().map(|_| "open");
+                }
+            }
+        }
+    }
+}
+
+fn fonts(ctx: &egui::Context) {
+    let mut f = FontDefinitions::default();
+    let base = f.families[&FontFamily::Proportional].clone();
+    let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
+    let mut put = |name: &str, files: [&str; 2], fam: FontFamily| {
+        let mut list = base.clone();
+        // On other systems (only for checks) a font with the same letters.
+        if let Some(b) = files.iter().find_map(|x| std::fs::read(dir.join(x)).or_else(|_| std::fs::read(x)).ok()) {
+            f.font_data.insert(name.into(), Arc::new(FontData::from_owned(b)));
+            list.insert(0, name.into());
+        }
+        f.families.insert(fam, list);
+    };
+    put("ui", ["segoeui.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"], FontFamily::Proportional);
+    put("uib", ["seguisb.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"], FontFamily::Name(BOLD.into()));
+    put("mono", ["consolab.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"], FontFamily::Monospace);
+    ctx.set_fonts(f);
+}
+
+fn bold(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(BOLD.into()))
+}
+
+fn text(size: f32) -> FontId {
+    FontId::proportional(size)
+}
+
+fn card(l: &Look) -> Frame {
+    Frame::new().fill(l.sf).stroke(Stroke::new(1.0, l.ln)).corner_radius(CornerRadius::same(10))
+}
+
+#[derive(PartialEq)]
+enum Kind {
+    Main,
+    Plain,
+    Quiet,
+    Danger,
+}
+
+fn button(ui: &mut Ui, l: &Look, label: &str, kind: Kind, enabled: bool) -> Response {
+    let (fill, edge, col) = match kind {
+        Kind::Main => (l.ac, l.ac, l.on),
+        Kind::Plain => (l.sf, l.ln, l.tx),
+        Kind::Quiet => (Color32::TRANSPARENT, Color32::TRANSPARENT, l.tx),
+        Kind::Danger => (Color32::TRANSPARENT, Color32::TRANSPARENT, l.dg),
+    };
+    let font = if kind == Kind::Main { bold(14.5) } else { text(14.5) };
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = vec2(16.0, 9.0);
+        let v = &mut ui.visuals_mut().widgets;
+        v.hovered.expansion = 0.0;
+        v.active.expansion = 0.0;
+        let b = Button::new(RichText::new(label).font(font).color(col)).fill(fill).stroke(Stroke::new(1.0, edge)).corner_radius(CornerRadius::same(7)).min_size(vec2(0.0, 38.0));
+        let r = ui.add_enabled(enabled, b);
+        if r.hovered() && enabled {
+            let s = if kind == Kind::Main { l.tx } else { l.mu };
+            ui.painter().rect_stroke(r.rect, CornerRadius::same(7), Stroke::new(1.0, s), StrokeKind::Inside);
+        }
+        r.on_hover_cursor(CursorIcon::PointingHand)
+    })
+    .inner
+}
+
+fn switch(ui: &mut Ui, l: &Look, on: bool, name: &str) -> Response {
+    let (rect, mut r) = ui.allocate_exact_size(vec2(44.0, 24.0), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, true, on, name));
+    let k = ui.ctx().animate_bool(r.id, on);
+    let p = ui.painter();
+    p.rect(rect, CornerRadius::same(12), if on { l.ac } else { l.bg }, Stroke::new(1.0, if on { l.ac } else { l.mu }), StrokeKind::Inside);
+    p.circle_filled(Pos2::new(egui::lerp(rect.left() + 12.0..=rect.right() - 12.0, k), rect.center().y), 8.0, if on { l.on } else { l.mu });
+    if r.has_focus() {
+        p.rect_stroke(rect.expand(3.0), CornerRadius::same(15), Stroke::new(1.5, l.ac), StrokeKind::Outside);
+    }
+    if r.clicked() {
+        r.mark_changed();
+    }
+    r.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// Two choices side by side; returns the one clicked.
+fn choice(ui: &mut Ui, l: &Look, names: [&str; 2], cur: usize) -> Option<usize> {
+    let mut hit = None;
+    ui.spacing_mut().item_spacing.x = 0.0;
+    // Right to left, like the row it sits in.
+    for i in [1, 0] {
+        let on = i == cur;
+        let cr = if i == 0 { CornerRadius { nw: 7, sw: 7, ..CornerRadius::ZERO } } else { CornerRadius { ne: 7, se: 7, ..CornerRadius::ZERO } };
+        ui.spacing_mut().button_padding = vec2(16.0, 7.0);
+        let b = Button::new(RichText::new(names[i]).font(if on { bold(14.0) } else { text(14.0) }).color(l.tx)).fill(if on { l.sel } else { l.sf }).stroke(Stroke::new(1.0, if on { l.ac } else { l.ln })).corner_radius(cr).min_size(vec2(0.0, 36.0));
+        if ui.add(b).on_hover_cursor(CursorIcon::PointingHand).clicked() {
+            hit = Some(i);
+        }
+    }
+    hit
+}
+
+fn logo(ui: &mut Ui, l: &Look) {
+    let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::hover());
+    let at = |x: f32, y: f32| r.min + vec2(x, y) * (28.0 / 26.0);
+    let s = Stroke::new(2.0, l.ac);
+    let p = ui.painter();
+    p.rect_stroke(Rect::from_min_max(at(2.0, 4.0), at(24.0, 19.0)), CornerRadius::same(2), s, StrokeKind::Middle);
+    p.add(Shape::line(vec![at(9.0, 15.0), at(9.0, 8.0), at(17.0, 15.0), at(17.0, 8.0)], s));
+    p.line_segment([at(9.0, 23.0), at(17.0, 23.0)], s);
+}
+
+/// A row of a card: name on the left, control on the right, thin line below.
+fn row(ui: &mut Ui, l: &Look, last: bool, label: &str, add: impl FnOnce(&mut Ui)) {
+    let w = ui.available_width();
+    let r = ui.allocate_ui_with_layout(vec2(w, 54.0), Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_size(vec2(w, 54.0));
+        ui.add_space(20.0);
+        ui.label(RichText::new(label).font(text(15.0)).color(l.tx));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add_space(16.0);
+            add(ui);
+        });
+    });
+    if !last {
+        ui.painter().hline(r.response.rect.x_range(), r.response.rect.bottom(), Stroke::new(1.0, l.ln));
+    }
+}
+
+fn centered(ui: &mut Ui, max: f32, add: impl FnOnce(&mut Ui)) {
+    let w = ui.available_width();
+    let inner = (w - 32.0).min(max);
+    ui.add_space(24.0);
+    ui.horizontal(|ui| {
+        ui.add_space((w - inner) / 2.0);
+        ui.vertical(|ui| {
+            ui.set_width(inner);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            add(ui);
+        });
+    });
+    ui.add_space(24.0);
+}
+
+impl App {
+    fn header(&mut self, ui: &mut Ui, l: &Look) {
+        let title = match self.screen {
+            Screen::List => "Nremote",
+            Screen::Add => self.t("Adaugă PC", "Add PC"),
+            Screen::Settings => self.t("Setări", "Settings"),
+        };
+        ui.horizontal(|ui| {
+            ui.set_min_height(44.0);
+            ui.add_space(16.0);
+            logo(ui, l);
+            ui.label(RichText::new(title).font(bold(18.0)).color(l.tx));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_space(12.0);
+                if self.screen == Screen::List {
+                    if button(ui, l, self.t("Setări", "Settings"), Kind::Quiet, true).clicked() {
+                        self.go(Screen::Settings);
+                    }
+                    if button(ui, l, self.t("+  Adaugă PC", "+  Add PC"), Kind::Quiet, true).clicked() {
+                        self.go(Screen::Add);
+                    }
+                } else if button(ui, l, self.t("Înapoi", "Back"), Kind::Plain, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.go(Screen::List);
+                }
+            });
+        });
+    }
+
+    fn list(&mut self, ui: &mut Ui, l: &Look, v: &View) {
+        if v.peers.is_empty() {
+            // Nothing to show yet: the next step is the code.
+            return self.add(ui, l, v);
+        }
+        centered(ui, 860.0, |ui| {
+            card(l).show(ui, |ui| {
+                self.pc(ui, l, None, v.name.as_str(), false);
+                for (i, p) in v.peers.iter().enumerate() {
+                    self.pc(ui, l, Some(p), &p.name, i + 1 == v.peers.len());
+                }
+            });
+            if self.error == Some("open") {
+                ui.add_space(14.0);
+                ui.label(RichText::new(self.t("Nu s-a putut deschide. Mai încearcă o dată.", "Couldn't open it. Try again.")).font(text(14.5)).color(l.dg));
+            }
+        });
+    }
+
+    fn pc(&mut self, ui: &mut Ui, l: &Look, p: Option<&PeerView>, name: &str, last: bool) {
+        let w = ui.available_width();
+        let h = 64.0;
+        let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+        let (label, col, full) = match p.map(|p| p.status) {
+            None => (self.t("Acest PC", "This PC"), l.mu, false),
+            Some(Status::On) => (self.t("Pornit", "On"), l.ok, true),
+            Some(Status::Waking) => (self.t("Se trezește...", "Waking up..."), l.sl, true),
+            Some(Status::Sleep) => (self.t("În sleep", "Asleep"), l.sl, false),
+            Some(Status::Off) => (self.t("Oprit", "Off"), l.mu, false),
+            Some(Status::Unknown) => (self.t("Fără legătură", "Not reachable"), l.mu, false),
+        };
+        let x = rect.left() + (w * 0.44).max(170.0);
+        let mid = rect.center().y;
+        let clip = Rect::from_min_max(rect.min, Pos2::new(x - 24.0, rect.bottom()));
+        ui.painter().with_clip_rect(clip).text(Pos2::new(rect.left() + 20.0, mid), Align2::LEFT_CENTER, name, bold(16.5), l.tx);
+        if full {
+            ui.painter().circle_filled(Pos2::new(x, mid), 5.5, col);
+        } else {
+            ui.painter().circle_stroke(Pos2::new(x, mid), 4.5, Stroke::new(2.0, col));
+        }
+        let mut s = label.to_string();
+        if p.is_some_and(|p| p.relay) {
+            s += self.t(", prin releu", ", via relay");
+        }
+        ui.painter().text(Pos2::new(x + 16.0, mid), Align2::LEFT_CENTER, s, text(15.0), col);
+        // Nothing to press while it wakes up.
+        if let Some(p) = p.filter(|p| p.status != Status::Waking) {
+            let area = Rect::from_min_max(Pos2::new(x + 120.0, rect.top()), Pos2::new(rect.right() - 16.0, rect.bottom()));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(area).id_salt(&p.id).layout(Layout::right_to_left(Align::Center)), |ui| match p.status {
+                Status::On => {
+                    let busy = self.opening.as_deref() == Some(p.id.as_str());
+                    if button(ui, l, self.t("Conectare", "Connect"), Kind::Main, !busy).clicked() {
+                        self.opening = Some(p.id.clone());
+                        self.error = None;
+                        let id = p.id.clone();
+                        self.job(ui.ctx(), move || Done::Opened(open(id)));
+                    }
+                }
+                _ => {
+                    if button(ui, l, self.t("Pornește", "Wake"), Kind::Plain, true).clicked() {
+                        self.fire(Op::Wake { id: p.id.clone() });
+                    }
+                }
+            });
+        }
+        if !last {
+            ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, l.ln));
+        }
+    }
+
+    fn add(&mut self, ui: &mut Ui, l: &Look, v: &View) {
+        centered(ui, 460.0, |ui| {
+            if let Some(code) = &v.code {
+                card(l).inner_margin(Margin::same(24)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(self.t("Codul acestui PC", "This PC's code")).font(bold(16.0)).color(l.tx));
+                    ui.add_space(10.0);
+                    let r = ui.add(egui::Label::new(RichText::new(code).font(FontId::monospace(32.0)).color(l.tx)).sense(Sense::click())).on_hover_cursor(CursorIcon::PointingHand).on_hover_text(self.t("Copiază", "Copy"));
+                    if r.clicked() {
+                        ui.ctx().copy_text(code.clone());
+                    }
+                    ui.add_space(10.0);
+                    let h = v.code_left / 3600;
+                    let left = match (self.prefs.en, h) {
+                        (false, 0) => "Valabil mai puțin de o oră".into(),
+                        (false, h) if h >= 20 => format!("Valabil încă {h} de ore"),
+                        (false, h) => format!("Valabil încă {h} ore"),
+                        (true, 0) => "Valid for less than an hour".into(),
+                        (true, h) => format!("Valid for {h} more hours"),
+                    };
+                    ui.label(RichText::new(left).font(text(14.5)).color(l.mu));
+                });
+                ui.add_space(16.0);
+            }
+            card(l).inner_margin(Margin::same(24)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if let Some(name) = self.found.clone() {
+                    ui.label(RichText::new(self.t("Adaugi acest PC?", "Add this PC?")).font(text(15.0)).color(l.mu));
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(name).font(bold(22.0)).color(l.tx));
+                    ui.add_space(18.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        if button(ui, l, self.t("Adaugă", "Add"), Kind::Main, !self.busy).clicked() {
+                            self.busy = true;
+                            let code = self.code.clone();
+                            self.job(ui.ctx(), move || Done::Added(call(Op::Add { code })));
+                        }
+                        if button(ui, l, self.t("Renunță", "Cancel"), Kind::Plain, !self.busy).clicked() {
+                            self.found = None;
+                        }
+                        if self.busy {
+                            ui.spinner();
+                        }
+                    });
+                    return;
+                }
+                let lab = ui.label(RichText::new(self.t("Codul celuilalt PC", "The other PC's code")).font(bold(16.0)).color(l.tx));
+                ui.add_space(12.0);
+                let e = egui::TextEdit::singleline(&mut self.code)
+                    .font(FontId::monospace(24.0))
+                    .char_limit(14)
+                    .hint_text(RichText::new("XXXXX-XXXXX").font(FontId::monospace(24.0)).color(l.ln))
+                    .margin(Margin::symmetric(14, 11))
+                    .text_color(l.tx)
+                    .background_color(l.bg)
+                    .desired_width(f32::INFINITY);
+                let r = ui.add_enabled(!self.busy, e).labelled_by(lab.id);
+                if r.changed() {
+                    self.code = self.code.to_uppercase();
+                    self.error = None;
+                }
+                let full = self.code.chars().filter(|c| c.is_ascii_alphanumeric()).count() == 10;
+                if let Some(e) = self.error {
+                    ui.add_space(10.0);
+                    let m = if e == "code" {
+                        self.t("Codul nu e bun, a expirat sau celălalt PC e oprit.", "The code is wrong, expired, or the other PC is off.")
+                    } else {
+                        self.t("Nu am ajuns la celălalt PC. Mai încearcă o dată.", "Couldn't reach the other PC. Try again.")
+                    };
+                    ui.label(RichText::new(m).font(text(14.5)).color(l.dg));
+                }
+                ui.add_space(16.0);
+                ui.horizontal(|ui| {
+                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let b = button(ui, l, self.t("Continuă", "Continue"), Kind::Main, full && !self.busy);
+                    if (b.clicked() || enter) && full && !self.busy {
+                        self.busy = true;
+                        self.error = None;
+                        let code = self.code.clone();
+                        self.job(ui.ctx(), move || Done::Peeked(call(Op::Peek { code })));
+                    }
+                    if self.busy {
+                        ui.spinner();
+                    }
+                });
+            });
+        });
+    }
+
+    fn settings(&mut self, ui: &mut Ui, l: &Look, v: &View) {
+        centered(ui, 620.0, |ui| {
+            card(l).show(ui, |ui| {
+                row(ui, l, false, self.t("Limbă", "Language"), |ui| {
+                    if let Some(i) = choice(ui, l, ["Română", "English"], self.prefs.en as usize) {
+                        self.prefs.en = i == 1;
+                        self.prefs.save();
+                    }
+                });
+                row(ui, l, false, self.t("Temă", "Theme"), |ui| {
+                    if let Some(i) = choice(ui, l, [self.t("Deschisă", "Light"), self.t("Întunecată", "Dark")], self.prefs.dark as usize) {
+                        self.prefs.dark = i == 1;
+                        self.prefs.save();
+                    }
+                });
+                let name = self.t("Rămâne disponibil la priză", "Stay available when plugged in");
+                row(ui, l, false, name, |ui| {
+                    if switch(ui, l, v.stay, name).clicked() {
+                        if let Some(x) = self.view.lock().unwrap().as_mut() {
+                            x.stay = !v.stay;
+                        }
+                        self.fire(Op::Stay { on: !v.stay });
+                    }
+                });
+                row(ui, l, true, self.t("Versiune", "Version"), |ui| {
+                    ui.label(RichText::new(&v.version).font(text(15.0)).color(l.mu));
+                });
+            });
+            if !v.peers.is_empty() {
+                ui.add_space(20.0);
+                card(l).show(ui, |ui| {
+                    for (i, p) in v.peers.iter().enumerate() {
+                        ui.push_id(&p.id, |ui| {
+                            row(ui, l, i + 1 == v.peers.len(), &p.name, |ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                // The label, not its invisible box, lines up with the rows above.
+                                ui.add_space(-16.0);
+                                if button(ui, l, self.t("Elimină", "Remove"), Kind::Danger, true).clicked() {
+                                    self.removing = Some(p.clone());
+                                }
+                            });
+                        });
+                    }
+                });
+            }
+            ui.add_space(20.0);
+            ui.vertical_centered(|ui| ui.label(RichText::new("by norAz").font(text(14.0)).color(l.mu)));
+        });
+        if let Some(p) = self.removing.clone() {
+            let m = egui::Modal::new(egui::Id::unique("remove")).frame(card(l).inner_margin(Margin::same(24))).show(ui.ctx(), |ui| {
+                ui.set_width(340.0);
+                ui.label(RichText::new(if self.prefs.en { format!("Remove {}?", p.name) } else { format!("Elimini {}?", p.name) }).font(bold(18.0)).color(l.tx));
+                ui.add_space(8.0);
+                ui.label(RichText::new(self.t("Nu va mai avea acces la celelalte PC-uri.", "It will lose access to the other PCs.")).font(text(14.5)).color(l.mu));
+                ui.add_space(18.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if button(ui, l, self.t("Elimină", "Remove"), Kind::Main, true).clicked() {
+                        self.fire(Op::Remove { id: p.id.clone() });
+                        self.removing = None;
+                    }
+                    if button(ui, l, self.t("Renunță", "Cancel"), Kind::Plain, true).clicked() {
+                        self.removing = None;
+                    }
+                });
+            });
+            if m.should_close() {
+                self.removing = None;
+            }
+        }
+    }
+}
+
+fn open(id: String) -> Result<()> {
+    let o: Opened = call(Op::Open { id })?;
+    std::process::Command::new(os::engine()).args(["--connect", &format!("127.0.0.1:{}", o.port), "--password", &o.password]).spawn()?;
+    // The viewer takes a moment to show up; the button stays off meanwhile.
+    std::thread::sleep(Duration::from_secs(3));
+    Ok(())
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        self.results();
+        let l = if self.prefs.dark { DARK } else { LIGHT };
+        let ctx = ui.ctx().clone();
+        let mut vis = if self.prefs.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+        vis.panel_fill = l.bg;
+        vis.window_fill = l.sf;
+        vis.selection.bg_fill = l.sel;
+        vis.selection.stroke = Stroke::new(1.5, l.ac);
+        vis.widgets.inactive.bg_stroke = Stroke::new(1.0, l.mu);
+        ctx.set_visuals(vis);
+        egui::Panel::top("head").frame(Frame::new().fill(l.sf).inner_margin(Margin::symmetric(0, 6))).show(ui, |ui| self.header(ui, &l));
+        egui::CentralPanel::default().frame(Frame::new().fill(l.bg)).show(ui, |ui| {
+            let v = self.view.lock().unwrap().clone();
+            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match v {
+                None => {
+                    ui.add_space(80.0);
+                    ui.vertical_centered(|ui| ui.label(RichText::new(self.t("Se pornește...", "Starting...")).font(text(15.0)).color(l.mu)));
+                }
+                Some(v) => match self.screen {
+                    Screen::List => self.list(ui, &l, &v),
+                    Screen::Add => self.add(ui, &l, &v),
+                    Screen::Settings => self.settings(ui, &l, &v),
+                },
+            });
+        });
+    }
+}
