@@ -191,6 +191,8 @@ try {
   $null = Until 'the old version came back by itself' 120 { (Get-FileHash $exe).Hash -eq $app -and (Get-Service Nremote).Status -eq 'Running' -and (& $a).name }
 
   Set-Content "$main\update-wait.txt" '400'
+  # The way back ended the icon too; a user has it from sign-in.
+  Start-Process $exe 'tray'; Start-Sleep 5
   Offer installer\out\Nremote-setup.exe 900003
   $null = Ctl $main 47823 @{op = 'update'}
   $null = Until 'good update installs at once from the button' 150 { (& $log) -match 'installing 9.9.900003' -and (& $log)[-1] -match 'works' }
