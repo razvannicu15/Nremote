@@ -76,6 +76,31 @@ try {
 [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.IntPtr e);
 [DllImport("user32.dll")] public static extern bool PostMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
 [DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
+public delegate bool Each(System.IntPtr h, System.IntPtr p);
+[DllImport("user32.dll")] static extern bool EnumWindows(Each f, System.IntPtr p);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowTextW(System.IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassNameW(System.IntPtr h, System.Text.StringBuilder s, int n);
+[DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(System.IntPtr h, out uint k, out byte a, out uint f);
+// What a user could see of the engine besides desktops: every look at the screen for a while.
+public static string Seen(int ms) {
+  var found = new System.Collections.Generic.Dictionary<string, int>(); int looks = 0;
+  var w = System.Diagnostics.Stopwatch.StartNew();
+  while (w.ElapsedMilliseconds < ms) {
+    looks++;
+    EnumWindows((h, p) => {
+      if (!IsWindowVisible(h)) return true;
+      var c = new System.Text.StringBuilder(64); GetClassNameW(h, c, 64); var n = c.ToString();
+      if (n != "FLUTTER_RUNNER_WIN32_WINDOW" && n != "RustdeskMultiWindow") return true;
+      var t = new System.Text.StringBuilder(256); GetWindowTextW(h, t, 256); var s = t.ToString();
+      if (s.Contains("Remote Desktop") || s.EndsWith(" - Nremote")) return true;
+      uint k, f; byte a; if (GetLayeredWindowAttributes(h, out k, out a, out f) && a == 0) return true;
+      var key = n + " [" + s + "]"; int v; found.TryGetValue(key, out v); found[key] = v + 1; return true;
+    }, System.IntPtr.Zero);
+    System.Threading.Thread.Sleep(2);
+  }
+  var r = ""; foreach (var e in found) r += e.Key + " x" + e.Value + "; ";
+  return r == "" ? "nothing in " + looks + " looks" : "SEEN " + r + "of " + looks;
+}
 '@
   $desk = [N.W]::FindWindowW([NullString]::Value, 'Laptop ASUS - Nremote')
   # A key press lets a background program change the front window.
@@ -88,6 +113,7 @@ try {
   Get-Process Nremote | Where-Object MainWindowTitle -match '^Laptop ASUS - Fi' | Stop-Process
   # The engine's own transfer, as from its menu.
   Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--file-transfer 127.0.0.1:$($o.port) --password $($o.password)"
+  $seen = [N.W]::Seen(6000); "file transfer: $seen"; if ($seen -match 'SEEN') { throw 'their file transfer flashes' }
   $null = Until "the engine's own transfer opens ours instead" 40 { (Get-Process Nremote).MainWindowTitle -match '^Laptop ASUS - Fi' }
   Start-Sleep 3
   if ((Get-Process rustdesk).MainWindowTitle -match 'File Transfer') { throw 'theirs is still open' }
@@ -127,7 +153,7 @@ try {
 
   # Closing the desktop leaves nothing of the engine on screen.
   $null = [N.W]::PostMessageW($desk, 0x10, 0, 0)
-  Start-Sleep 6; Shot 'closed'
+  $seen = [N.W]::Seen(6000); "closing: $seen"; Shot 'closed'; if ($seen -match 'SEEN') { throw 'their main window flashes' }
   $left = @(Get-Process rustdesk | Where-Object MainWindowTitle)
   if ($left) { throw "still on screen: $($left.MainWindowTitle)" }
   'OK  closing the desktop leaves no RustDesk window'

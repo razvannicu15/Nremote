@@ -103,6 +103,9 @@ pub fn start(main: isize, hidden: bool) {
     MAIN.store(main, Ordering::SeqCst);
     HIDDEN.store(hidden, Ordering::SeqCst);
     std::thread::spawn(|| unsafe {
+        // The engine keeps to one icon per user by holding this name. We hold it, so
+        // its icon never appears, not even for a moment.
+        windows_sys::Win32::System::Threading::CreateMutexW(null(), 0, wide("Local\\RustDesk_tray").as_ptr());
         let class = wide("NremoteTray");
         let mut wc: WNDCLASSW = std::mem::zeroed();
         wc.lpfnWndProc = Some(proc);
