@@ -185,8 +185,10 @@ impl Node {
                 let known = n.st.lock().unwrap().find(&id).map(|m| m.removed);
                 match known {
                     Some(false) => {
-                        // Whoever calls first, the link serves both.
-                        if c.alpn() == ALPN && n.link(&id).is_none() {
+                        // Whoever calls, the link serves both. The newest one counts: a PC
+                        // that calls again has lost the old link, even if that still looks
+                        // alive from here.
+                        if c.alpn() == ALPN {
                             n.links.lock().unwrap().insert(id, c.clone());
                             n.poke();
                         }

@@ -33,9 +33,9 @@ if sys.argv[1] == "keys":
 elif sys.argv[1] == "pack":
     import bcrypt
     version, build, setup, out = sys.argv[2:6]
-    pin = os.environ.get("SITE_PIN", "").strip()
-    if not (pin.isdigit() and len(pin) == 15):
-        sys.exit("SITE_PIN must have 15 digits")
+    pin = "".join(c for c in os.environ.get("SITE_PIN", "") if c.isdigit())
+    if not 10 <= len(pin) <= 15:
+        sys.exit("SITE_PIN must have 10 to 15 digits")
     data = open(setup, "rb").read()
     shutil.copytree(os.path.join(os.path.dirname(__file__), "..", "site"), out, dirs_exist_ok=True)
     name = f"Nremote-{version}-{derive('file' + version).hex()[:16]}.bin"

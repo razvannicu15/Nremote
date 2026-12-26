@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $locked = true;
     } else {
         $pin = preg_replace('/\D/', '', $_POST['pin'] ?? '');
-        if (strlen($pin) === 15 && password_verify($pin, $C['pin'])) {
+        if (strlen($pin) >= 10 && password_verify($pin, $C['pin'])) {
             $t['n'] = 0;
             session_regenerate_id(true);
             $_SESSION['ok'] = time();
@@ -67,7 +67,7 @@ p{margin:12px 0 0}.e{color:var(--dg)}.v{color:var(--mu);margin:0}
 <?php else: ?>
 <form method="post" autocomplete="off">
 <label for="pin">PIN</label>
-<input id="pin" name="pin" type="password" inputmode="numeric" maxlength="19" required autofocus>
+<input id="pin" name="pin" type="password" inputmode="numeric" maxlength="24" required autofocus>
 <?php if ($locked): ?><p class="e" role="alert">Prea multe încercări. Revino peste o jumătate de oră.</p>
 <?php elseif ($wrong): ?><p class="e" role="alert">PIN greșit.</p><?php endif ?>
 <button>Continuă</button>

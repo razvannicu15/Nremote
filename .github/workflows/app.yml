@@ -43,7 +43,8 @@ jobs:
           "SIGN_KEY=$k", "NREMOTE_VERSION=$v", "NREMOTE_BUILD=$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_ENV
           $env:SIGN_KEY = $k; python ..\tool\release.py keys >> $env:GITHUB_ENV
           "version=$v" >> $env:GITHUB_OUTPUT
-          $have = [ordered]@{SIGN_KEY = $env:SIGN.Trim().Length -ge 30; SITE_PIN = $env:PIN.Trim() -match '^\d{15}$'; FTP_SERVER = [bool]$env:FTP}
+          $have = [ordered]@{SIGN_KEY = $env:SIGN.Trim().Length -ge 30; SITE_PIN = ($env:PIN -replace '\D').Length -in 10..15; FTP_SERVER = [bool]$env:FTP}
+          if (-not $env:PIN) { 'SITE_PIN is empty or has another name' }
           $have.GetEnumerator() | % { "secret $($_.Key): $($_.Value)" }
           "publish=$(if ($have.Values -contains $false) { 'no' } else { 'yes' })" >> $env:GITHUB_OUTPUT
       - run: cargo test --release --locked
