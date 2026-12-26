@@ -78,6 +78,7 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   R: Integer;
+  Who: String;
 begin
   if CurStep <> ssPostInstall then
     Exit;
@@ -87,6 +88,10 @@ begin
   DeleteFile(ExpandConstant('{commonstartup}\RustDesk Tray.lnk'));
   DelTree(ExpandConstant('{commonprograms}\RustDesk'), True, True, True);
   WizardForm.StatusLabel.Caption := 'Se pornește Nremote...';
-  if not Exec(ExpandConstant('{app}\Nremote.exe'), 'install "' + ExpandConstant('{username}') + '"', '', SW_HIDE, ewWaitUntilTerminated, R) or (R <> 0) then
+  { An update runs as the system: the user allowed before stays. }
+  Who := ExpandConstant('{username}');
+  if ExpandConstant('{param:UPDATE|0}') = '1' then
+    Who := '-';
+  if not Exec(ExpandConstant('{app}\Nremote.exe'), 'install "' + Who + '"', '', SW_HIDE, ewWaitUntilTerminated, R) or (R <> 0) then
     SuppressibleMsgBox('Serviciul Nremote nu a pornit. Repornește PC-ul și instalează din nou.', mbError, MB_OK, IDOK);
 end;

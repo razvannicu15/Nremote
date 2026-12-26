@@ -86,6 +86,7 @@ fn serve() -> Result<()> {
         };
         engine(node.clone());
         os::hide_engine_icon();
+        tokio::spawn(crate::update::run(node.clone()));
         while let Some(e) = rx.recv().await {
             match e {
                 Event::Stop => return Ok(()),
@@ -150,7 +151,10 @@ pub fn install(user: &str) -> Result<()> {
     std::fs::create_dir_all(&dir)?;
     acl(&dir, &[])?;
     crate::ui_key(&dir)?;
-    acl(&dir.join(crate::ipc::TOKEN), &[&format!("{user}:R")])?;
+    // An update runs without a user: whoever could open the window still can.
+    if user != "-" {
+        acl(&dir.join(crate::ipc::TOKEN), &[&format!("{user}:R")])?;
+    }
 
     let exe = std::env::current_exe()?;
     let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
@@ -184,6 +188,12 @@ pub fn install(user: &str) -> Result<()> {
     os::quiet("netsh", &["advfirewall", "firewall", "add", "rule", "name=Nremote", "dir=in", "action=block", "protocol=TCP", "localport=21118"])?;
     os::log(&format!("wake-on-lan: {}", os::allow_wake()));
     s.start(&[] as &[&str]).context("service start")?;
+    Ok(())
+}
+
+pub fn start() -> Result<()> {
+    let m = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)?;
+    m.open_service(NAME, ServiceAccess::START)?.start(&[] as &[&str])?;
     Ok(())
 }
 

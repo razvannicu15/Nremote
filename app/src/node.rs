@@ -14,7 +14,7 @@ use iroh::{
     endpoint::{Connection, ConnectionError, QuicTransportConfig, RecvStream, SendStream, VarInt, presets},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use tokio::{net::{TcpListener, TcpStream}, sync::watch, time::{sleep, timeout}};
+use tokio::{io::AsyncWriteExt, net::{TcpListener, TcpStream}, sync::watch, time::{sleep, timeout}};
 
 use crate::{os, state::{CodeKeys, Member, State}};
 
@@ -53,6 +53,8 @@ pub struct View {
     pub peers: Vec<PeerView>,
     pub stay: bool,
     pub version: String,
+    #[serde(default)]
+    pub update: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -79,6 +81,13 @@ pub struct Node {
     awake_until: Mutex<Option<Instant>>,
     /// Desktop connections other PCs have open to this one.
     pub guests: AtomicUsize,
+    /// Desktop connections this one has open to others.
+    visits: AtomicUsize,
+    /// Last time the window asked for news.
+    pub window: Mutex<Option<Instant>>,
+    /// A newer version, downloaded and checked.
+    pub update: Mutex<Option<String>>,
+    pub install_now: tokio::sync::Notify,
     engine_port: u16,
 }
 
@@ -129,6 +138,10 @@ impl Node {
             changed: watch::channel(0).0,
             awake_until: Default::default(),
             guests: AtomicUsize::new(0),
+            visits: AtomicUsize::new(0),
+            window: Default::default(),
+            update: Default::default(),
+            install_now: Default::default(),
             engine_port,
         });
         tokio::spawn(n.clone().accept());
@@ -473,10 +486,15 @@ impl Node {
                 tokio::spawn(async move {
                     let r: Result<()> = async {
                         tcp.set_nodelay(true)?;
-                        let c = n.reach(id).await?;
-                        let (mut tx, rx) = c.open_bi().await?;
-                        tx.write_all(b"T").await?;
-                        tokio::io::copy_bidirectional(&mut tcp, &mut tokio::io::join(rx, tx)).await?;
+                        let (tx, rx, first) = n.desktop(id).await?;
+                        n.visits.fetch_add(1, Ordering::SeqCst);
+                        let r = async {
+                            tcp.write_all(&first).await?;
+                            tokio::io::copy_bidirectional(&mut tcp, &mut tokio::io::join(rx, tx)).await
+                        }
+                        .await;
+                        n.visits.fetch_sub(1, Ordering::SeqCst);
+                        r?;
                         Ok(())
                     }
                     .await;
@@ -488,6 +506,40 @@ impl Node {
             n.doors.lock().unwrap().remove(&id);
         });
         Ok(Opened { port, password })
+    }
+
+    /// A way to the other PC's desktop. The engine there speaks first, so its first
+    /// bytes prove that the link is alive: a PC that has just gone to sleep looks
+    /// connected for some seconds more.
+    async fn desktop(&self, id: EndpointId) -> Result<(SendStream, RecvStream, Vec<u8>)> {
+        for _ in 0..3 {
+            let c = self.reach(id).await?;
+            let r: Result<_> = timeout(Duration::from_secs(7), async {
+                let (mut tx, mut rx) = c.open_bi().await?;
+                tx.write_all(b"T").await?;
+                let mut b = vec![0u8; 4096];
+                let n = rx.read(&mut b).await?.context("closed")?;
+                b.truncate(n);
+                Ok((tx, rx, b))
+            })
+            .await
+            .unwrap_or_else(|_| Err(anyhow!("silent")));
+            match r {
+                Ok(x) => return Ok(x),
+                Err(_) => c.close(0u32.into(), b"again"),
+            }
+        }
+        bail!("no answer from the desktop")
+    }
+
+    /// Nobody is working through this PC, in either direction.
+    pub fn idle(&self) -> bool {
+        self.guests.load(Ordering::SeqCst) == 0 && self.visits.load(Ordering::SeqCst) == 0
+    }
+
+    /// Reaches the internet (or already talks to another PC).
+    pub async fn online(&self) -> bool {
+        !self.links.lock().unwrap().is_empty() || timeout(Duration::from_secs(30), self.ep.online()).await.is_ok()
     }
 
     /// The link to a PC; if it sleeps, wakes it up and waits for it. So a desktop
@@ -569,7 +621,8 @@ impl Node {
             code_left: s.code.as_ref().map_or(0, |c| c.until.saturating_sub(crate::state::now())),
             peers,
             stay: s.stay,
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: crate::update::VERSION.into(),
+            update: self.update.lock().unwrap().clone(),
         }
     }
 }

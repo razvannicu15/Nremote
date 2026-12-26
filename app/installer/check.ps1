@@ -84,6 +84,40 @@ try {
   $null = Ctl $main 47823 @{op = 'remove'; id = (& $a).peers[0].id}
   $null = Until 'removed PC starts over with a code' 60 { (& $b).code -and -not (& $b).peers }
   if ((& $a).peers) { throw 'still listed' }
+
+  # --- updates, from a pretend noraz.ro
+  Get-Process rustdesk -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | Stop-Process -Force
+  Get-Process Nremote | Where-Object SessionId -ne 0 | Stop-Process -Force
+  $www = "$env:RUNNER_TEMP\www"; New-Item -ItemType Directory -Force $www | Out-Null
+  $srv = Start-Process python "installer\fake_site.py `"$www`"" -PassThru -NoNewWindow
+  function Offer($file, $build, [switch]$Spoil) {
+    Remove-Item "$www\version.json" -ErrorAction SilentlyContinue
+    Copy-Item $file "$www\setup" -Force
+    $m = python ..\tool\release.py sign "9.9.$build" $build $file
+    if ($Spoil) { $m = $m -replace '"build": \d+', '"build": 999999' }
+    Set-Content "$www\version.json" $m
+  }
+  $app = (Get-FileHash $exe).Hash
+  Set-Content "$main\update-site.txt" 'http://127.0.0.1:8123/get.php'; Set-Content "$main\update-wait.txt" '45'
+  Offer installer\out\Nremote-setup.exe 900001 -Spoil
+  Restart-Service Nremote
+  $null = Until 'forged update refused' 40 { (& $log) -match 'update: signature' }
+  if (Test-Path "$main\pending.json") { throw 'forged update went on' }
+
+  Set-Content "$env:RUNNER_TEMP\bad.iss" "[Setup]`nAppName=x`nAppVersion=1`nDefaultDirName={tmp}`nUninstallable=no`nCreateAppDir=no`nOutputDir=$env:RUNNER_TEMP`nOutputBaseFilename=bad`n[Files]`nSource: `"C:\Windows\System32\whoami.exe`"; DestDir: `"{commonpf64}\Nremote`"; DestName: `"Nremote.exe`"; Flags: ignoreversion; BeforeInstall: Halt`n[Code]`nprocedure Halt; var R: Integer; begin Exec(ExpandConstant('{sys}\sc.exe'), 'stop Nremote', '', 0, ewWaitUntilTerminated, R); Sleep(4000); end;"
+  & $env:ISCC /Q "$env:RUNNER_TEMP\bad.iss"; if ($LASTEXITCODE) { throw 'bad.iss' }
+  Offer "$env:RUNNER_TEMP\bad.exe" 900002
+  $null = Until 'broken update is in' 60 { (Get-FileHash $exe).Hash -ne $app }
+  Remove-Item "$www\version.json"
+  $null = Until 'the old version came back by itself' 120 { (Get-FileHash $exe).Hash -eq $app -and (Get-Service Nremote).Status -eq 'Running' -and (& $a).name }
+
+  Set-Content "$main\update-wait.txt" '400'
+  Offer installer\out\Nremote-setup.exe 900003
+  $null = Until 'good update installs by itself' 150 { (& $log) -match 'installing 9.9.900003' -and (& $log)[-1] -match 'works' }
+  Remove-Item "$www\version.json", "$main\update-site.txt"
+  $null = Until 'and everything runs' 60 { (Get-Service Nremote).Status -eq 'Running' -and (& $a).code -and -not (Test-Path "$main\pending.json") }
+  if (-not ((icacls "$main\ui.key") -match 'runneradmin')) { throw 'the user lost access to the window' }
+  $srv | Stop-Process
 } finally {
   Get-Process Nremote, rustdesk*, engine*, Nremote-setup* -ErrorAction SilentlyContinue | Select-Object Id, SessionId, Name, MainWindowTitle | Out-Host
   Shot 'end'

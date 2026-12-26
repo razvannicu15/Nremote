@@ -2,7 +2,7 @@ name: app
 on:
   push:
     branches: [main]
-    paths: [app/**, .github/workflows/app.yml]
+    paths: [app/**, site/**, tool/**, .github/workflows/app.yml]
   workflow_dispatch:
 permissions:
   contents: write
@@ -12,6 +12,9 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.keys.outputs.version }}
+      publish: ${{ steps.keys.outputs.publish }}
     defaults:
       run:
         working-directory: app
@@ -23,6 +26,26 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app
+      - name: Version and keys
+        id: keys
+        env:
+          SIGN: ${{ secrets.SIGN_KEY }}
+          PIN: ${{ secrets.SITE_PIN }}
+          FTP: ${{ secrets.FTP_SERVER }}
+        run: |
+          pip install -q cryptography
+          # Without the real key: one for this run only, that nobody ever sees.
+          $k = $env:SIGN.Trim()
+          if ($k.Length -lt 30) { $k = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)) }
+          "::add-mask::$k"
+          $base = (Select-String -Path Cargo.toml -Pattern '^version = "(\d+\.\d+)').Matches[0].Groups[1].Value
+          $v = "$base.$env:GITHUB_RUN_NUMBER"
+          "SIGN_KEY=$k", "NREMOTE_VERSION=$v", "NREMOTE_BUILD=$env:GITHUB_RUN_NUMBER" >> $env:GITHUB_ENV
+          $env:SIGN_KEY = $k; python ..\tool\release.py keys >> $env:GITHUB_ENV
+          "version=$v" >> $env:GITHUB_OUTPUT
+          $have = [ordered]@{SIGN_KEY = $env:SIGN.Trim().Length -ge 30; SITE_PIN = $env:PIN.Trim() -match '^\d{15}$'; FTP_SERVER = [bool]$env:FTP}
+          $have.GetEnumerator() | % { "secret $($_.Key): $($_.Value)" }
+          "publish=$(if ($have.Values -contains $false) { 'no' } else { 'yes' })" >> $env:GITHUB_OUTPUT
       - run: cargo test --release --locked
       - run: cargo build --release --locked
       - name: Installer
@@ -37,11 +60,11 @@ jobs:
           Get-AuthenticodeSignature "installer\$e" | Format-List Status, @{n='By';e={$_.SignerCertificate.Subject}}
           if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress | Select-Object -Last 2 }
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source ?? "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $v = $env:NREMOTE_VERSION; "ISCC=$iscc" >> $env:GITHUB_ENV
           & $iscc /Q "/DVersion=$v" "/DEngine=$e" "/DEngineVersion=$env:ENGINE_VERSION" installer\nremote.iss
           if ($LASTEXITCODE) { throw 'installer' }
       - name: The whole way
-        timeout-minutes: 14
+        timeout-minutes: 20
         run: installer\check.ps1
       - name: Pictures to the shots branch
         if: always()
@@ -63,3 +86,55 @@ jobs:
         run: |
           gh release view latest *> $null; if ($LASTEXITCODE) { gh release create latest --title Nremote --notes "Nremote" }
           gh release upload latest installer\out\Nremote-setup.exe --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: app/installer/out/Nremote-setup.exe
+          retention-days: 3
+
+  # Only what passed the whole check reaches the PCs.
+  publish:
+    needs: windows
+    if: needs.windows.outputs.publish == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+      - name: Sign and pack
+        env:
+          SIGN_KEY: ${{ secrets.SIGN_KEY }}
+          SITE_PIN: ${{ secrets.SITE_PIN }}
+        run: |
+          pip install -q cryptography bcrypt
+          python3 tool/release.py pack "${{ needs.windows.outputs.version }}" "$GITHUB_RUN_NUMBER" Nremote-setup.exe out
+          a=$(python3 tool/release.py keys | sed -n 's/^NREMOTE_ACCESS=//p'); echo "::add-mask::$a"; echo "ACCESS=$a" >> "$GITHUB_ENV"
+      - id: host
+        env:
+          RAW: ${{ secrets.FTP_SERVER }}
+        run: |
+          h=$(python3 -c 'import os,re; h=re.sub(r"^\w+://","",os.environ["RAW"].strip().strip("\"\x27")).split("/")[0].rsplit("@",1)[-1]; print(re.sub(r":\d+$","",h).strip())')
+          echo "::add-mask::$h"; echo "host=$h" >> "$GITHUB_OUTPUT"
+      - uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ steps.host.outputs.host }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./out/
+          server-dir: ./
+          timeout: 120000
+      - name: What the PCs will get
+        run: |
+          U=https://noraz.ro/nremote
+          for i in $(seq 8); do
+            curl -sS -A Nremote -H "X-Nremote: $ACCESS" "$U/get.php?f=version" -o live.json -w 'HTTP %{http_code}\n' || true
+            cmp -s live.json out/private/version.json && break; sleep 15
+          done
+          cmp live.json out/private/version.json
+          curl -fsS -A Nremote -H "X-Nremote: $ACCESS" "$U/get.php?f=setup" -o live.exe; cmp live.exe Nremote-setup.exe
+          echo "OK  update on noraz.ro"
+          code() { curl -s -A Mozilla/5.0 -o /dev/null -w '%{http_code}' "$1"; }
+          for f in "get.php?f=version" private/config.php private/version.json private/$(ls out/private | grep bin); do c=$(code "$U/$f"); echo "$c $f"; [ "$c" != 200 ]; done
+          curl -s -A Mozilla/5.0 "$U/" | grep -q 'name="pin"' && echo "OK  PIN page"

@@ -213,7 +213,8 @@ impl App {
             code_left: 23 * 3600,
             peers: if alone { vec![] } else { vec![p("AIO-GARAJ", Status::Sleep), p("LAPTOP-1", Status::On), p("LAPTOP-2", Status::Waking), p("LAPTOP-3", Status::Off), p("PC-SERVICIU", Status::On)] },
             stay: true,
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: crate::update::VERSION.into(),
+            update: d.contains("update").then(|| "0.1.99".into()),
         });
     }
 
@@ -447,7 +448,8 @@ impl App {
                     self.pc(ui, l, Some(p), &p.name, i + 1 == v.peers.len());
                 }
             });
-            if self.error == Some("open") {
+            // Once the PC shows as gone, its row says it better.
+            if self.error == Some("open") && v.peers.iter().any(|p| p.status == Status::On) {
                 ui.add_space(14.0);
                 ui.label(RichText::new(self.t("Nu s-a putut deschide. Mai încearcă o dată.", "Couldn't open it. Try again.")).font(text(14.5)).color(l.dg));
             }
@@ -620,6 +622,15 @@ impl App {
                     }
                 });
                 row(ui, l, true, self.t("Versiune", "Version"), |ui| {
+                    if let Some(u) = &v.update {
+                        let label = if self.prefs.en { format!("Update to {u}") } else { format!("Actualizează la {u}") };
+                        if button(ui, l, &label, Kind::Plain, !self.busy).clicked() {
+                            self.busy = true;
+                            os::reopen_after_update();
+                            self.fire(Op::Update);
+                        }
+                        ui.add_space(12.0);
+                    }
                     ui.label(RichText::new(&v.version).font(text(15.0)).color(l.mu));
                 });
             });

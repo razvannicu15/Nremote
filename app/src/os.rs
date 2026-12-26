@@ -63,6 +63,21 @@ fn parse_mac(s: &str) -> Option<[u8; 6]> {
     v.try_into().ok()
 }
 
+/// The update closes this window; a small helper opens it again at the end.
+pub fn reopen_after_update() {
+    #[cfg(windows)]
+    if let Ok(exe) = std::env::current_exe() {
+        let s = format!(
+            "Start-Sleep 8; for ($i = 0; $i -lt 90 -and (Get-Process nremote-update* -ErrorAction SilentlyContinue); $i++) {{ Start-Sleep 2 }}; Start-Sleep 2; Start-Process '{}'",
+            exe.to_string_lossy().replace('\'', "''")
+        );
+        let mut c = Command::new("powershell");
+        c.args(["-NoProfile", "-NonInteractive", "-Command", &s]);
+        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+        let _ = c.spawn();
+    }
+}
+
 /// Lets the network cards wake this PC (the Windows side; the BIOS has its own
 /// switch). Says what each card answered.
 #[cfg(windows)]

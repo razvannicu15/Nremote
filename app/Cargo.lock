@@ -2850,7 +2850,7 @@ dependencies = [
 
 [[package]]
 name = "nremote"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2858,6 +2858,8 @@ dependencies = [
  "hex",
  "iroh",
  "mac_address",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",

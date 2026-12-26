@@ -12,6 +12,7 @@ mod os;
 mod service;
 mod state;
 mod ui;
+mod update;
 
 use std::{path::{Path, PathBuf}, sync::{Arc, atomic::Ordering}};
 
@@ -31,6 +32,8 @@ fn main() {
         ["stop"] => service::stop(false),
         #[cfg(windows)]
         ["uninstall"] => service::stop(true),
+        #[cfg(windows)]
+        ["watch"] => update::watch(),
         // For checks: a second "PC" on the same computer, and direct commands.
         ["node", dir, port] => run_node(PathBuf::from(dir), port),
         ["ctl", dir, port, op] => ctl(dir, port, op),

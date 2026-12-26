@@ -29,6 +29,7 @@ pub enum Op {
     Add { code: String },
     Remove { id: String },
     Stay { on: bool },
+    Update,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -66,13 +67,17 @@ pub async fn serve(node: Arc<Node>, port: u16, key: String) -> Result<()> {
 
 async fn run(n: &Arc<Node>, op: Op) -> Result<Value> {
     Ok(match op {
-        Op::View => serde_json::to_value(n.view())?,
+        Op::View => {
+            *n.window.lock().unwrap() = Some(std::time::Instant::now());
+            serde_json::to_value(n.view())?
+        }
         Op::Open { id } => serde_json::to_value(n.open(&id).await?)?,
         Op::Wake { id } => json!(n.wake(&id).await?),
         Op::Peek { code } => json!(n.join(code, false).await?),
         Op::Add { code } => json!(n.join(code, true).await?),
         Op::Remove { id } => json!(n.remove(&id).await?),
         Op::Stay { on } => json!(n.set_stay(on)?),
+        Op::Update => json!(n.install_now.notify_one()),
     })
 }
 
