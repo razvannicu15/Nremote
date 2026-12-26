@@ -15,9 +15,19 @@ jobs:
           pip install -q cryptography
           A=$(python3 tool/release.py keys | sed -n 's/^NREMOTE_ACCESS=//p'); echo "::add-mask::$A"
           U=https://noraz.ro/nremote
+          export SIGN_KEY
           look() { echo "== $1"; shift; curl -sS -D h -o b -w 'HTTP %{http_code} %{size_download} b\n' "$@"; grep -iE '^(server|content-type|x-|cf-|set-cookie)' h | cut -c1-90; head -c 260 b | tr '\r\n' '  '; echo; }
           look version -A Nremote -H "X-Nremote: $A" "$U/get.php?f=version"
           look "version, browser name" -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" -H "X-Nremote: $A" "$U/get.php?f=version"
           look page -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" "$U/"
           look ncommander -A Ncommander "https://noraz.ro/ncommander/version.json"
           for f in private/config.php private/version.json lib.php .ftp-deploy-sync-state.json; do look "$f" -A Mozilla/5.0 "$U/$f"; done
+          curl -fsS -A Nremote -H "X-Nremote: $A" "$U/get.php?f=version" -o v.json; curl -fsS -A Nremote -H "X-Nremote: $A" "$U/get.php?f=setup" -o s.exe
+          python3 - <<'PY'
+          import hashlib, json, os, runpy, sys
+          m = json.load(open("v.json")); b = open("s.exe", "rb").read()
+          assert (len(b), hashlib.sha256(b).hexdigest()) == (m["size"], m["sha256"])
+          sys.argv = ["release.py", "none"]; key = runpy.run_path("tool/release.py")["key"].public_key()
+          key.verify(bytes.fromhex(m["sig"]), f"nremote-update/1\n{m['version']}\n{m['build']}\n{m['size']}\n{m['sha256']}".encode())
+          print("OK  installer and signature on noraz.ro:", m["version"])
+          PY
