@@ -273,7 +273,7 @@ impl App {
     }
 
     fn set_demo(&mut self, d: &str) {
-        let p = |name: &str, status| PeerView { id: name.into(), name: name.into(), status, relay: false };
+        let p = |name: &str, status| PeerView { id: name.into(), name: name.into(), status, relay: false, phone: false };
         let alone = d.contains("alone");
         self.prefs = Prefs { en: d.contains("en"), dark: d.contains("dark") };
         self.screen = if d.contains("add") { Screen::Add } else if d.contains("set") { Screen::Settings } else { Screen::List };
@@ -541,7 +541,7 @@ impl App {
                 }
             });
             // Once the PC shows as gone, its row says it better.
-            if self.error == Some("open") && v.peers.iter().any(|p| p.status == Status::On) {
+            if self.error == Some("open") && v.peers.iter().any(|p| p.status == Status::On && !p.phone) {
                 ui.add_space(14.0);
                 ui.label(RichText::new(self.t("Nu s-a putut deschide. Mai încearcă o dată.", "Couldn't open it. Try again.")).font(text(14.5)).color(l.dg));
             }
@@ -555,6 +555,7 @@ impl App {
         let guests = if p.is_none() { self.view.lock().unwrap().as_ref().map(|v| v.guests.join(", ")).unwrap_or_default() } else { String::new() };
         let (label, col, full) = match p.map(|p| p.status) {
             None => (self.t("Acest PC", "This PC"), if guests.is_empty() { l.mu } else { l.sl }, !guests.is_empty()),
+            _ if p.is_some_and(|p| p.phone) => (self.t("Telefon", "Phone"), l.mu, p.is_some_and(|p| p.status == Status::On)),
             Some(Status::On) => (self.t("Pornit", "On"), l.ok, true),
             Some(Status::Waking) => (self.t("Se trezește...", "Waking up..."), l.sl, true),
             Some(Status::Sleep) => (self.t("În sleep", "Asleep"), l.sl, false),
@@ -579,7 +580,7 @@ impl App {
         }
         ui.painter().text(Pos2::new(x + 16.0, mid), Align2::LEFT_CENTER, s, text(15.0), col);
         // Nothing to press while it wakes up.
-        if let Some(p) = p.filter(|p| p.status != Status::Waking) {
+        if let Some(p) = p.filter(|p| p.status != Status::Waking && !p.phone) {
             let area = Rect::from_min_max(Pos2::new(x + 110.0, rect.top()), Pos2::new(rect.right() - 16.0, rect.bottom()));
             ui.scope_builder(egui::UiBuilder::new().max_rect(area).id_salt(&p.id).layout(Layout::right_to_left(Align::Center)), |ui| match p.status {
                 Status::On => {

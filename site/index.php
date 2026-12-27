@@ -35,7 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$wrong && !$locked) { header('Location: ./'); exit; }
 }
 $ok = time() - ($_SESSION['ok'] ?? 0) < 900;
-if ($ok && isset($_GET['setup'])) { session_write_close(); send_setup($C); }
+foreach (['setup' => false, 'apk' => true] as $k => $phone) if ($ok && isset($_GET[$k])) { session_write_close(); send_setup($C, $phone); }
+// The device in hand comes first.
+$phone = stripos($_SERVER['HTTP_USER_AGENT'] ?? '', 'Android') !== false;
 ?>
 <!doctype html>
 <html lang="ro">
@@ -54,6 +56,7 @@ h1{display:flex;align-items:center;gap:10px;margin:0 0 22px;font-size:21px}
 label{display:block;margin-bottom:8px;color:var(--mu)}
 input{width:100%;height:52px;padding:0 14px;border:1px solid var(--mu);border-radius:8px;background:var(--bg);color:var(--tx);font:600 20px Consolas,ui-monospace,monospace;letter-spacing:2px}
 button,.b{display:flex;align-items:center;justify-content:center;width:100%;height:48px;margin-top:16px;border:0;border-radius:8px;background:var(--ac);color:var(--on);font:600 16px "Segoe UI",system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.q{background:transparent;border:1px solid var(--ln);color:var(--tx)}
 :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 p{margin:12px 0 0}.e{color:var(--dg)}.v{color:var(--mu);margin:0}
 </style>
@@ -63,7 +66,9 @@ p{margin:12px 0 0}.e{color:var(--dg)}.v{color:var(--mu);margin:0}
 <h1><svg width="30" height="30" viewBox="0 0 26 26" fill="none" stroke="var(--ac)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="2" y="4" width="22" height="15" rx="2"/><path d="M9 23h8M9 15V8l8 7V8"/></svg>Nremote</h1>
 <?php if ($ok): ?>
 <p class="v">Versiunea <?= htmlspecialchars($C['version']) ?></p>
-<a class="b" href="?setup">Descarcă</a>
+<?php foreach ($phone ? ['apk' => 'Android', 'setup' => 'Windows'] : ['setup' => 'Windows', 'apk' => 'Android'] as $k => $n): ?>
+<a class="b<?= $k === ($phone ? 'apk' : 'setup') ? '' : ' q' ?>" href="?<?= $k ?>">Descarcă pentru <?= $n ?></a>
+<?php endforeach ?>
 <?php else: ?>
 <form method="post" autocomplete="off">
 <label for="pin">PIN</label>

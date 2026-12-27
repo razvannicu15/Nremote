@@ -4,12 +4,13 @@
 
 use std::{path::Path, sync::{Arc, atomic::Ordering}, time::Duration};
 
-use anyhow::{Context, Result, bail};
+#[cfg(windows)]
+use anyhow::Context;
+use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tokio::time::{sleep, timeout};
 
-use crate::{node::Node, os, state::now};
+use crate::{node::Node, os, package::Package, state::now};
 
 /// Set by the build on GitHub; a build made elsewhere doesn't update itself.
 pub const VERSION: &str = match option_env!("NREMOTE_VERSION") { Some(v) => v, None => env!("CARGO_PKG_VERSION") };
@@ -18,31 +19,12 @@ const PUBLIC: &str = match option_env!("NREMOTE_PUBLIC") { Some(v) => v, None =>
 const ACCESS: &str = match option_env!("NREMOTE_ACCESS") { Some(v) => v, None => "" };
 const SITE: &str = "https://noraz.ro/nremote/get.php";
 
-#[derive(Deserialize, Clone, Debug)]
-struct Package {
-    version: String,
-    build: u64,
-    size: u64,
-    sha256: String,
-    sig: String,
-}
-
 /// Written before installing, deleted by the new version once it works.
 #[derive(Serialize, Deserialize, Default)]
 struct Pending {
     build: u64,
     /// When the watcher gives up on the new version.
     until: u64,
-}
-
-impl Package {
-    fn check(&self, public: &str) -> Result<()> {
-        let key: iroh::PublicKey = public.parse().context("no key")?;
-        let sig: [u8; 64] = hex::decode(&self.sig)?.try_into().ok().context("signature")?;
-        let text = format!("nremote-update/1\n{}\n{}\n{}\n{}", self.version, self.build, self.size, self.sha256);
-        key.verify(text.as_bytes(), &iroh::Signature::from_bytes(&sig)).context("signature")?;
-        Ok(())
-    }
 }
 
 fn read<T: serde::de::DeserializeOwned>(f: &Path) -> Option<T> {
@@ -91,7 +73,7 @@ async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
     let http = client()?;
     let get = |f: &str| http.get(format!("{site}?f={f}")).header("X-Nremote", ACCESS);
     let p: Package = serde_json::from_str(&timeout(Duration::from_secs(40), async { get("version").send().await?.error_for_status()?.text().await }).await??)?;
-    p.check(PUBLIC)?;
+    p.check("update", PUBLIC)?;
     if p.build <= BUILD.parse().unwrap_or(0) {
         return Ok(());
     }
@@ -104,7 +86,7 @@ async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
     let up = dir.join("update");
     std::fs::create_dir_all(&up)?;
     let file = up.join("nremote-update.exe");
-    if !same(&file, &p) {
+    if !p.is(&file) {
         node.set_update("downloading");
         let mut r = get("setup").send().await?.error_for_status()?;
         let mut b = Vec::with_capacity(p.size.min(200 << 20) as usize);
@@ -115,7 +97,7 @@ async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
             }
         }
         std::fs::write(&file, b)?;
-        if !same(&file, &p) {
+        if !p.is(&file) {
             let _ = std::fs::remove_file(&file);
             bail!("the package doesn't match");
         }
@@ -138,10 +120,6 @@ async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
     // The installer stops this service; if it doesn't, the watcher has the last word.
     sleep(Duration::from_secs(1800)).await;
     Ok(())
-}
-
-fn same(f: &Path, p: &Package) -> bool {
-    std::fs::read(f).is_ok_and(|b| b.len() as u64 == p.size && hex::encode(Sha256::digest(&b)) == p.sha256.to_lowercase())
 }
 
 fn detached(exe: &Path, args: &[&str]) -> Result<()> {
@@ -183,23 +161,5 @@ pub fn watch() -> Result<()> {
             return crate::service::start();
         }
         std::thread::sleep(Duration::from_secs(2));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_our_signature() {
-        let k = iroh::SecretKey::generate();
-        let mut p = Package { version: "0.1.9".into(), build: 9, size: 5, sha256: "ab".into(), sig: String::new() };
-        p.sig = hex::encode(k.sign(b"nremote-update/1\n0.1.9\n9\n5\nab").to_bytes());
-        let public = k.public().to_string();
-        assert!(p.check(&public).is_ok());
-        assert!(p.check(&iroh::SecretKey::generate().public().to_string()).is_err());
-        assert!(p.check("").is_err());
-        p.sha256 = "ac".into();
-        assert!(p.check(&public).is_err());
     }
 }

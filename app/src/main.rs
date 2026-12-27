@@ -10,6 +10,7 @@ mod files_ui;
 mod ipc;
 mod node;
 mod os;
+mod package;
 #[cfg(windows)]
 mod service;
 #[cfg(windows)]
@@ -19,6 +20,7 @@ mod tray;
 mod state;
 mod ui;
 mod update;
+mod wol;
 
 use std::{path::{Path, PathBuf}, sync::{Arc, atomic::Ordering}};
 
@@ -73,7 +75,8 @@ pub fn ui_key(dir: &Path) -> Result<String> {
 pub async fn start(dir: PathBuf, port: u16, engine_port: u16) -> Result<Arc<node::Node>> {
     std::fs::create_dir_all(&dir)?;
     let key = ui_key(&dir)?;
-    let n = node::Node::start(dir, engine_port).await?;
+    let name = std::env::var("NREMOTE_NAME").unwrap_or_else(|_| os::pc_name());
+    let n = node::Node::start(state::State::load(dir, &name, os::macs())?, engine_port).await?;
     let (a, b) = (n.clone(), n.clone());
     tokio::spawn(async move {
         if let Err(e) = ipc::serve(a, port, key).await {

@@ -3,7 +3,6 @@
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
     sync::{Arc, Mutex, atomic::{AtomicBool, AtomicUsize, Ordering}},
     time::{Duration, Instant},
 };
@@ -45,6 +44,8 @@ pub struct PeerView {
     /// Goes through a relay, not straight.
     #[serde(default)]
     pub relay: bool,
+    #[serde(default)]
+    pub phone: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -136,9 +137,7 @@ async fn ask<Q: Serialize, A: DeserializeOwned>(c: &Connection, op: u8, q: &Q) -
 }
 
 impl Node {
-    pub async fn start(dir: PathBuf, engine_port: u16) -> Result<Arc<Self>> {
-        let name = std::env::var("NREMOTE_NAME").unwrap_or_else(|_| os::pc_name());
-        let st = State::load(dir, &name, os::macs())?;
+    pub async fn start(st: State, engine_port: u16) -> Result<Arc<Self>> {
         let ep = builder().secret_key(st.key()?).alpns(vec![ALPN.to_vec(), ALPN_OLD.to_vec()]).bind().await?;
         let n = Arc::new(Self {
             ep,
@@ -241,6 +240,10 @@ impl Node {
     async fn answer(&self, id: EndpointId, mut tx: SendStream, mut rx: RecvStream) -> Result<()> {
         let mut op = [0u8; 1];
         rx.read_exact(&mut op).await?;
+        // Nobody goes into a phone; it only keeps the list and helps with waking.
+        if !matches!(op[0], b'S' | b'W' | b'Z') && self.st.lock().unwrap().phone {
+            bail!("not on a phone");
+        }
         match op[0] {
             b'S' => {
                 let list: Vec<Member> = recv(&mut rx).await?;
@@ -255,13 +258,19 @@ impl Node {
             }
             b'W' => {
                 let macs: Vec<String> = recv(&mut rx).await?;
-                let ok = os::wake(&macs).is_ok();
+                let ok = crate::wol::wake(&macs).is_ok();
                 send(&mut tx, &ok).await
             }
             b'Z' => {
                 let s: Status = recv(&mut rx).await?;
                 self.said.lock().unwrap().insert(id, s);
                 send(&mut tx, &true).await
+            }
+            // How the PCs that are silent now said goodbye.
+            b'K' => {
+                let _: () = recv(&mut rx).await?;
+                let v: Vec<(EndpointId, Status)> = self.said.lock().unwrap().iter().map(|(i, s)| (*i, *s)).collect();
+                send(&mut tx, &v).await
             }
             // Only ever leads to the desktop engine of this PC.
             b'T' => {
@@ -341,8 +350,10 @@ impl Node {
             let mut link = self.link(&id);
             if link.is_none() {
                 // Stop calling as soon as the other PC has called us.
+                // A phone is only there when its app is open, and then it calls.
+                let phone = self.st.lock().unwrap().find(&id).is_some_and(|m| m.phone);
                 link = tokio::select! {
-                    c = self.call(id) => c.ok().inspect(|c| {
+                    c = async { if phone { std::future::pending().await } else { self.call(id).await } } => c.ok().inspect(|c| {
                         self.links.lock().unwrap().insert(id, c.clone());
                         if c.alpn() == ALPN {
                             tokio::spawn(self.clone().serve(c.clone()));
@@ -359,6 +370,7 @@ impl Node {
                 while self.sync(&c).await.is_ok() {
                     self.said.lock().unwrap().remove(&id);
                     self.waking.lock().unwrap().remove(&id);
+                    self.ask_around(&c).await;
                     tokio::select! {
                         _ = c.closed() => break,
                         _ = rx.changed() => {}
@@ -391,6 +403,30 @@ impl Node {
                 _ = rx.changed() => sleep(Duration::from_millis(300)).await,
             }
         }
+    }
+
+    /// A phone has just come: the PCs know which of them sleep.
+    async fn ask_around(&self, c: &Connection) {
+        if !self.st.lock().unwrap().phone {
+            return;
+        }
+        // PCs before 0.3 don't answer this.
+        let r: Result<Vec<(EndpointId, Status)>> = ask(c, b'K', &()).await;
+        for (id, s) in r.unwrap_or_default() {
+            if self.link(&id).is_none() {
+                self.said.lock().unwrap().insert(id, s);
+            }
+        }
+    }
+
+    /// The network under the phone is another one.
+    pub async fn network_changed(&self) {
+        self.ep.network_change().await;
+        self.poke();
+    }
+
+    pub async fn close(&self) {
+        let _ = timeout(Duration::from_secs(2), self.ep.close()).await;
     }
 
     async fn sync(&self, c: &Connection) -> Result<()> {
@@ -493,7 +529,7 @@ impl Node {
         }
         if add {
             let mut next = self.st.lock().unwrap().clone();
-            next.add(who.id, who.name.clone(), who.macs.clone(), who.rev, who.named);
+            next.add(who.clone());
             let c = timeout(Duration::from_secs(25), self.ep.connect(keys.key.public(), ALPN_PAIR)).await.context("code")?.context("code")?;
             let again = Self::join_ask(&c, Join { proof, list: next.members.clone() }).await?;
             if again.id != who.id {
@@ -675,7 +711,7 @@ impl Node {
         let macs = self.st.lock().unwrap().find(&id).map(|m| m.macs.clone()).unwrap_or_default();
         self.waking.lock().unwrap().insert(id, Instant::now());
         self.poke();
-        let _ = os::wake(&macs);
+        let _ = crate::wol::wake(&macs);
         let all: Vec<Connection> = self.links.lock().unwrap().values().cloned().collect();
         for c in all {
             let macs = macs.clone();
@@ -711,6 +747,7 @@ impl Node {
                     },
                     relay: c.is_some_and(|c| c.paths().iter().any(|p| p.is_selected() && p.is_relay())),
                     id: m.id.to_string(),
+                    phone: m.phone,
                     name: m.name,
                 }
             })

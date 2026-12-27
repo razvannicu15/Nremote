@@ -6,7 +6,7 @@ use std::{
     fs,
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     net::TcpStream,
-    path::{MAIN_SEPARATOR, Path, PathBuf},
+    path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -53,8 +53,32 @@ enum Ask {
     Drop { path: String, size: u64, time: i64 },
 }
 
+/// Phones write /a/b, Windows writes C:\a\b; the path itself tells which one it is.
+fn slash(base: &str) -> char {
+    if base.starts_with('/') { '/' } else { '\\' }
+}
+
 pub fn join(base: &str, name: &str) -> String {
-    if base.ends_with(MAIN_SEPARATOR) { format!("{base}{name}") } else { format!("{base}{MAIN_SEPARATOR}{name}") }
+    let s = slash(base);
+    if base.ends_with(s) { format!("{base}{name}") } else { format!("{base}{s}{name}") }
+}
+
+/// A name from under `from`, as it is written under `to`.
+fn carry(name: &str, from: &str, to: &str) -> String {
+    match (slash(from), slash(to)) {
+        ('\\', '/') => name.replace('\\', "/"),
+        ('/', '\\') => name
+            .split('/')
+            .map(|c| {
+                // What Windows doesn't allow in a name.
+                let c: String = c.chars().map(|x| if x.is_control() || "<>:\"|?*\\".contains(x) { '_' } else { x }).collect();
+                let t = c.trim_end_matches(['.', ' ']);
+                if t.is_empty() { "_".into() } else { t.to_string() }
+            })
+            .collect::<Vec<_>>()
+            .join("\\"),
+        _ => name.into(),
+    }
 }
 
 /// The folder above; None at the root of a disk.
@@ -138,7 +162,7 @@ mod disk {
             }
             if m.is_dir() {
                 for e in fs::read_dir(&p).with_context(|| rel.clone())? {
-                    walk(base, join(&rel, &e?.file_name().to_string_lossy()), out)?;
+                    walk(base, format!("{rel}{}{}", std::path::MAIN_SEPARATOR, e?.file_name().to_string_lossy()), out)?;
                 }
             }
             Ok(())
@@ -402,6 +426,8 @@ pub struct Plan {
     src: String,
     dst: String,
     items: Vec<Item>,
+    /// Their names on the other side.
+    names: Vec<String>,
     /// What is already there, for each item.
     there: Vec<Option<Item>>,
     pub moving: bool,
@@ -418,10 +444,11 @@ fn same(a: &Item, b: &Item) -> bool {
 impl Plan {
     pub fn new(from: Side, src: String, names: Vec<String>, to: Side, dst: String, moving: bool) -> Result<Self> {
         let items: Vec<Item> = from.run(Ask::Tree { base: src.clone(), names })?;
-        if items.iter().any(|i| !below(&i.n)) {
+        if matches!(from, Side::There(_)) && items.iter().any(|i| !below(&i.n)) {
             bail!("bad name");
         }
-        let there = to.stat(&dst, &items.iter().map(|i| i.n.clone()).collect::<Vec<_>>())?;
+        let names: Vec<String> = items.iter().map(|i| carry(&i.n, &src, &dst)).collect();
+        let there = to.stat(&dst, &names)?;
         let mut clashes = 0;
         for (i, t) in items.iter().zip(&there) {
             if let Some(t) = t {
@@ -432,15 +459,21 @@ impl Plan {
             }
         }
         let total = items.iter().map(|i| i.size).sum();
-        Ok(Self { from, to, src, dst, items, there, moving, total, clashes })
+        Ok(Self { from, to, src, dst, items, names, there, moving, total, clashes })
+    }
+
+    /// Where the files end up.
+    #[allow(dead_code)] // used by the phone
+    pub fn arrive(&self) -> Vec<String> {
+        self.items.iter().zip(&self.names).filter(|(i, _)| !i.dir).map(|(_, n)| join(&self.dst, n)).collect()
     }
 
     /// `tell` gets the file and the bytes just done, and says whether to go on.
     pub fn run(&self, replace: bool, tell: &mut dyn FnMut(&str, u64) -> bool) -> Result<bool> {
         let mut wire = None;
         let mut kept = false;
-        for (i, t) in self.items.iter().zip(&self.there) {
-            let to = join(&self.dst, &i.n);
+        for ((i, t), name) in self.items.iter().zip(&self.there).zip(&self.names) {
+            let to = join(&self.dst, name);
             if i.dir {
                 if t.is_none() {
                     self.to.mkdir(&to)?;
@@ -647,6 +680,14 @@ mod tests {
         // The same again: nothing clashes, the times were kept.
         let p = Plan::new(Side::Here, a, vec!["x".into()], far, c, false).unwrap();
         assert_eq!(p.clashes, 0);
+    }
+
+    #[test]
+    fn names_between_phone_and_windows() {
+        assert_eq!(carry("Poze\\2026\\a.jpg", "D:\\", "/storage/emulated/0"), "Poze/2026/a.jpg");
+        assert_eq!(carry("Rec/12:30 a?.m4a", "/storage/emulated/0", "D:\\Poze"), "Rec\\12_30 a_.m4a");
+        assert_eq!(carry("x./ ", "/a", "C:\\"), "x\\_");
+        assert_eq!((join("D:\\", "x"), join("D:\\x", "y"), join("/a", "b"), join("/", "b")), ("D:\\x".into(), "D:\\x\\y".into(), "/a/b".into(), "/b".into()));
     }
 
     #[test]

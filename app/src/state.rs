@@ -29,6 +29,9 @@ pub struct Member {
     /// Named by the user; otherwise it follows the name in Windows.
     #[serde(default)]
     pub named: bool,
+    /// A phone: it goes to the PCs, they don't go to it.
+    #[serde(default)]
+    pub phone: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -59,6 +62,11 @@ pub struct State {
     pub ports: BTreeMap<String, u16>,
     #[serde(skip)]
     pub dir: PathBuf,
+    #[serde(skip)]
+    pub phone: bool,
+    /// The key is kept elsewhere (sealed by the phone), never in the file.
+    #[serde(skip)]
+    pub outside: bool,
 }
 
 fn random_text(n: usize) -> String {
@@ -72,6 +80,10 @@ fn random_text(n: usize) -> String {
 
 impl State {
     pub fn load(dir: PathBuf, name: &str, macs: Vec<String>) -> Result<Self> {
+        Self::open(dir, name, macs, false, None)
+    }
+
+    pub fn open(dir: PathBuf, name: &str, macs: Vec<String>, phone: bool, key: Option<[u8; 32]>) -> Result<Self> {
         std::fs::create_dir_all(&dir)?;
         let file = dir.join("state.json");
         let mut s: State = match std::fs::read(&file) {
@@ -86,10 +98,17 @@ impl State {
                 lid: None,
                 ports: BTreeMap::new(),
                 dir: PathBuf::new(),
+                phone,
+                outside: false,
             },
             Err(e) => return Err(e.into()),
         };
         s.dir = dir;
+        s.phone = phone;
+        if let Some(k) = key {
+            s.outside = true;
+            s.secret = hex::encode(k);
+        }
         let id = s.key()?.public();
         match s.members.iter_mut().find(|m| m.id == id) {
             Some(m) if (m.name != name && !m.named) || m.macs != macs => {
@@ -100,8 +119,9 @@ impl State {
                 m.rev += 1;
             }
             Some(_) => {}
-            None => s.members.push(Member { id, name: name.into(), macs, rev: 1, removed: false, named: false }),
+            None => s.members.push(Member { id, name: name.into(), macs, rev: 1, removed: false, named: false, phone }),
         }
+        s.keep_kind();
         s.refresh_code();
         s.save()?;
         Ok(s)
@@ -110,9 +130,26 @@ impl State {
     /// Written beside and then swapped in: a power cut can't leave half a file.
     pub fn save(&self) -> Result<()> {
         let tmp = self.dir.join("state.new");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        let mut v = serde_json::to_value(self)?;
+        if self.outside {
+            v["secret"] = "".into();
+        }
+        std::fs::write(&tmp, serde_json::to_vec_pretty(&v)?)?;
         std::fs::rename(tmp, self.dir.join("state.json"))?;
         Ok(())
+    }
+
+    /// Versions before 0.3 pass the list on without saying who is a phone.
+    fn keep_kind(&mut self) -> bool {
+        let (id, phone) = (self.id(), self.phone);
+        match self.members.iter_mut().find(|m| m.id == id && m.phone != phone) {
+            Some(m) => {
+                m.phone = phone;
+                m.rev += 1;
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn key(&self) -> Result<SecretKey> {
@@ -151,6 +188,10 @@ impl State {
                     *m = n;
                     changed = true;
                 }
+                Some(m) if n.rev == m.rev && n.phone && !m.phone => {
+                    m.phone = true;
+                    changed = true;
+                }
                 Some(_) => {}
                 None => {
                     self.members.push(n);
@@ -161,16 +202,17 @@ impl State {
         if self.me().removed {
             self.leave();
         } else {
+            changed |= self.keep_kind();
             changed |= self.refresh_code();
         }
         changed
     }
 
     /// Lists a PC (again); returns its entry.
-    pub fn add(&mut self, id: EndpointId, name: String, macs: Vec<String>, rev: u64, named: bool) {
-        let rev = self.find(&id).map_or(0, |m| m.rev).max(rev) + 1;
-        self.members.retain(|m| m.id != id);
-        self.members.push(Member { id, name, macs, rev, removed: false, named });
+    pub fn add(&mut self, m: Member) {
+        let rev = self.find(&m.id).map_or(0, |x| x.rev).max(m.rev) + 1;
+        self.members.retain(|x| x.id != m.id);
+        self.members.push(Member { rev, removed: false, ..m });
         self.refresh_code();
     }
 
@@ -273,7 +315,7 @@ mod tests {
 
     fn join(a: &mut State, b: &mut State) {
         let m = b.me().clone();
-        a.add(m.id, m.name, m.macs, m.rev, m.named);
+        a.add(m);
         b.merge(a.members.clone());
     }
 
@@ -335,6 +377,29 @@ mod tests {
         a.merge(b.members.clone());
         a.rename(&b.id(), " ");
         assert_eq!(a.find(&b.id()).map(|m| (m.name.clone(), m.rev)), Some(("Laptop ASUS".into(), rev)));
+    }
+
+    #[test]
+    fn phone_keeps_its_kind_and_its_key_stays_out_of_the_file() {
+        let d = std::env::temp_dir().join(format!("nremote-{}-phone-{}", std::process::id(), random_text(6)));
+        let k = SecretKey::generate().to_bytes();
+        let mut p = State::open(d.clone(), "tel", vec![], true, Some(k)).unwrap();
+        let (mut a, mut old) = (pc("a"), pc("old"));
+        // Added by a version that knows nothing of phones.
+        let mut list = vec![a.me().clone(), Member { phone: false, rev: 2, ..p.me().clone() }];
+        a.merge(list.clone());
+        assert!(p.merge(std::mem::take(&mut list)));
+        assert!(p.me().phone && p.me().rev == 3);
+        a.merge(p.members.clone());
+        assert!(a.find(&p.id()).unwrap().phone);
+        // Heard about it from the old one first, at the same revision.
+        old.merge(vec![Member { phone: false, ..p.me().clone() }]);
+        assert!(old.merge(a.members.clone()) && old.find(&p.id()).unwrap().phone);
+        assert!(!p.merge(vec![Member { phone: false, ..p.me().clone() }]), "no endless rounds");
+        let text = std::fs::read_to_string(d.join("state.json")).unwrap();
+        assert!(!text.contains(&hex::encode(k)));
+        p.save().unwrap();
+        assert_eq!(State::open(d, "tel", vec![], true, Some(k)).unwrap().peers().len(), 1);
     }
 
     #[test]

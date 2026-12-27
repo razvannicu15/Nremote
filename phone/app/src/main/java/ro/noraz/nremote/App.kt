@@ -1,0 +1,363 @@
+package ro.noraz.nremote
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+@Composable
+fun App(dark: Boolean, act: MainActivity) = Look(dark) {
+    Surface(Modifier.fillMaxSize(), color = l.bg, contentColor = l.tx) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+            when {
+                Model.phase != Model.Phase.Open -> Door(act)
+                !Model.loaded -> {}
+                Model.screen == Model.Screen.Settings -> Prefs(act)
+                Model.code != null && Model.pcs.isEmpty() -> First()
+                Model.screen == Model.Screen.Add -> Add()
+                Model.screen == Model.Screen.Files -> Files(act)
+                else -> Pcs()
+            }
+            Model.note?.let {
+                Surface(
+                    Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 84.dp).widthIn(max = 480.dp).clickable { Model.note = null },
+                    shape = RoundedCornerShape(12.dp), color = l.tx, contentColor = l.bg, shadowElevation = 6.dp,
+                ) { Text(it, Modifier.padding(horizontal = 18.dp, vertical = 14.dp), fontSize = 15.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Center(content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    horizontalAlignment = Alignment.CenterHorizontally, content = content,
+)
+
+@Composable
+private fun Door(act: MainActivity) = Center {
+    Sign(Icons.logo, null, l.ac, 72.dp)
+    Text("Nremote", fontSize = 26.sp, fontWeight = FontWeight.Medium)
+    Spacer(Modifier.height(72.dp))
+    when (Model.phase) {
+        Model.Phase.NoLock -> {
+            Text(t("Pune întâi un blocaj de ecran pe telefon: amprentă sau PIN.", "Set a screen lock on the phone first: fingerprint or PIN."), color = l.mu, textAlign = TextAlign.Center)
+            Press(t("Setări", "Settings"), main = true) { act.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+        }
+        Model.Phase.Failed -> {
+            Text(t("Nu s-a putut deschide.", "It couldn't be opened."), textAlign = TextAlign.Center)
+            Text(Model.trouble, color = l.mu, fontSize = 13.sp, textAlign = TextAlign.Center)
+            Press(t("Încearcă din nou", "Try again"), main = true) { Model.phase = Model.Phase.Locked; act.unlock() }
+            // Forgets this phone's key: it needs a new code afterwards.
+            Press(t("Ia de la capăt", "Start over")) { act.startOver() }
+        }
+        else -> {
+            Box(
+                Modifier.size(88.dp).clip(CircleShape).background(l.sel).clickable(role = Role.Button) { act.unlock() }.semantics { contentDescription = t("Deblochează", "Unlock") },
+                contentAlignment = Alignment.Center,
+            ) { Sign(Icons.finger, null, l.ac) }
+            Text(t("Atinge ca să deblochezi", "Touch to unlock"), color = l.mu)
+        }
+    }
+}
+
+@Composable
+private fun First() = Center {
+    Sign(Icons.logo, null, l.ac, 64.dp)
+    Text(t("Codul acestui telefon", "This phone's code"), fontSize = 22.sp, fontWeight = FontWeight.Medium)
+    Card(Modifier.widthIn(max = 420.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SelectionContainer { Text(Model.code ?: "", fontSize = 32.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, maxLines = 1) }
+            val h = Model.codeLeft / 3600
+            Text(
+                if (h == 0L) t("Valabil mai puțin de o oră", "Valid for less than an hour") else t("Valabil încă $h ${if (h >= 20) "de ore" else "ore"}", "Valid for $h more hours"),
+                color = l.mu,
+            )
+        }
+    }
+    Text(t("Pe un PC: Adaugă PC, apoi scrie codul.\nȚine aplicația deschisă până apare lista.", "On a PC: Add PC, then type the code.\nKeep the app open until the list appears."), color = l.mu, textAlign = TextAlign.Center)
+    TextButton({ Model.screen = Model.Screen.Settings }) { Text(t("Setări", "Settings"), color = l.ac) }
+}
+
+@Composable
+fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+    Surface(modifier, shape = RoundedCornerShape(16.dp), color = l.sf, contentColor = l.tx, border = BorderStroke(1.dp, l.ln), content = content)
+
+@Composable
+private fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(l.ln))
+
+@Composable
+fun Head(title: String, back: () -> Unit) = Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Tap(Icons.back, t("Înapoi", "Back"), onClick = back)
+    Text(title, fontSize = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Pcs() {
+    var menu by remember { mutableStateOf<Pc?>(null) }
+    var naming by remember { mutableStateOf<Pc?>(null) }
+    var removing by remember { mutableStateOf<Pc?>(null) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Nremote", Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Medium)
+            Tap(Icons.add, t("Adaugă PC", "Add PC")) { Model.screen = Model.Screen.Add }
+            Tap(Icons.settings, t("Setări", "Settings")) { Model.screen = Model.Screen.Settings }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).widthIn(max = 640.dp).align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (Updates.at == Updates.At.Ready || Updates.at == Updates.At.Downloading || Updates.at == Updates.At.Installing) {
+                Card {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("Versiunea ${Updates.version}", "Version ${Updates.version}"), Modifier.weight(1f))
+                        if (Updates.at == Updates.At.Ready) Press(t("Actualizează", "Update")) { scope.launch { Updates.install(ctx) } }
+                        else Text(if (Updates.at == Updates.At.Downloading) "${Updates.pct}%" else t("Se instalează...", "Installing..."), Modifier.padding(end = 12.dp), color = l.mu)
+                    }
+                }
+            }
+            Card {
+                Column {
+                    Model.pcs.forEachIndexed { i, p ->
+                        if (i > 0) Rule()
+                        PcRow(p) { menu = p }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+    menu?.let { p ->
+        ModalBottomSheet({ menu = null }, containerColor = l.sf, contentColor = l.tx) {
+            Column(Modifier.padding(bottom = 16.dp)) {
+                Text(p.name, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                Choice(t("Redenumește", "Rename"), l.tx) { menu = null; naming = p }
+                Choice(t("Elimină", "Remove"), l.dg) { menu = null; removing = p }
+            }
+        }
+    }
+    naming?.let { p -> NameDialog(t("Redenumește", "Rename"), p.name, false, { naming = null }) { Model.rename(p, it) } }
+    removing?.let { p ->
+        Sure(t("Elimini ${p.name}?", "Remove ${p.name}?"), t("Nu va mai avea acces la celelalte dispozitive.", "It will lose access to the other devices."), t("Elimină", "Remove"), { removing = null }) { Model.remove(p) }
+    }
+}
+
+@Composable
+private fun Choice(label: String, color: Color, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) { Text(label, color = color) }
+
+@Composable
+private fun PcRow(p: Pc, menu: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val on = p.status == "on"
+    val (label, color) = when {
+        p.phone -> t("Telefon", "Phone") to l.mu
+        on -> t("Pornit", "On") to l.ok
+        p.status == "waking" -> t("Se trezește...", "Waking up...") to l.sl
+        p.status == "sleep" -> t("În sleep", "Asleep") to l.sl
+        p.status == "off" -> t("Oprit", "Off") to l.mu
+        else -> t("Fără legătură", "Not reachable") to l.mu
+    }
+    Column(Modifier.weight(1f)) {
+        Text(p.name, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val full = on || p.status == "waking"
+            Box(Modifier.size(10.dp).clip(CircleShape).then(if (full) Modifier.background(color) else Modifier.border(2.dp, color, CircleShape)))
+            Text(label + if (p.relay) t(", prin releu", ", via relay") else "", fontSize = 14.sp, color = color)
+        }
+    }
+    if (!p.phone) when {
+        on -> Press(t("Fișiere", "Files"), main = true) { Model.files(p) }
+        p.status != "waking" -> Press(t("Pornește", "Wake")) { Model.wake(p) }
+    }
+    Tap(Icons.more, t("Opțiuni ", "Options ") + p.name, l.mu, menu)
+}
+
+@Composable
+fun Sure(title: String, text: String, yes: String, close: () -> Unit, act: () -> Unit) = AlertDialog(
+    close, containerColor = l.sf,
+    title = { Text(title, fontSize = 20.sp, fontWeight = FontWeight.Medium) },
+    text = { Text(text, fontSize = 15.sp) },
+    confirmButton = { Press(yes, danger = true) { close(); act() } },
+    dismissButton = { TextButton(close, Modifier.height(44.dp)) { Text(t("Renunță", "Cancel"), color = l.tx) } },
+)
+
+/** With `stem`, only the part before the extension starts selected. */
+@Composable
+fun NameDialog(title: String, old: String, stem: Boolean, close: () -> Unit, act: (String) -> Unit) {
+    var v by remember { mutableStateOf(TextFieldValue(old, TextRange(0, if (stem && old.lastIndexOf('.') > 0) old.lastIndexOf('.') else old.length))) }
+    val good = v.text.isNotBlank() && v.text.none { it == '/' || it == '\\' }
+    val focus = remember { FocusRequester() }
+    val done = { if (good) { close(); if (v.text.trim() != old) act(v.text.trim()) } }
+    AlertDialog(
+        close, containerColor = l.sf,
+        title = { Text(title, fontSize = 20.sp, fontWeight = FontWeight.Medium) },
+        text = {
+            OutlinedTextField(v, { v = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }))
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        confirmButton = { Press(t("Salvează", "Save"), main = true, enabled = good, onClick = done) },
+        dismissButton = { TextButton(close, Modifier.height(44.dp)) { Text(t("Renunță", "Cancel"), color = l.tx) } },
+    )
+}
+
+@Composable
+private fun Add() {
+    val leave = { Model.screen = Model.Screen.List }
+    BackHandler(onBack = leave)
+    var code by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var wrong by remember { mutableStateOf(false) }
+    val clean = code.uppercase().filter { it.isLetterOrDigit() }
+    fun go(op: String, then: (String) -> Unit) {
+        busy = true
+        wrong = false
+        Model.scope.launch {
+            try { then(core(op, "code" to clean).toString()) } catch (_: Refused) { wrong = true; found = null }
+            busy = false
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Head(t("Adaugă PC", "Add PC"), leave)
+        Column(Modifier.widthIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            val f = found
+            if (f == null) {
+                Text(t("Codul de pe PC-ul nou", "The new PC's code"))
+                OutlinedTextField(
+                    code, { code = it.uppercase().take(11); wrong = false }, Modifier.fillMaxWidth().semantics { contentDescription = t("Cod", "Code") },
+                    placeholder = { Text("XXXXX-XXXXX", fontSize = 24.sp, fontFamily = FontFamily.Monospace, color = l.mu) },
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 24.sp, fontFamily = FontFamily.Monospace, color = l.tx), singleLine = true, isError = wrong, shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                )
+                if (wrong) Text(t("Codul nu răspunde. Verifică-l; PC-ul trebuie să fie pornit.", "The code doesn't answer. Check it; the PC must be on."), color = l.dg, fontSize = 15.sp)
+                Press(if (busy) t("Caut...", "Looking...") else t("Caută", "Find"), main = true, enabled = clean.length == 10 && !busy, modifier = Modifier.fillMaxWidth()) { go("peek") { found = it } }
+            } else {
+                Text(t("Adaugi acest PC?", "Add this PC?"), color = l.mu)
+                Text(f, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                Press(t("Adaugă", "Add"), main = true, enabled = !busy, modifier = Modifier.fillMaxWidth()) { go("add") { leave() } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Prefs(act: MainActivity) {
+    val leave = { Model.screen = Model.Screen.List }
+    BackHandler(onBack = leave)
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { version = (core("site") as JSONObject).getString("version") }
+    Column(Modifier.fillMaxSize()) {
+        Head(t("Setări", "Settings"), leave)
+        Column(Modifier.widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Card {
+                Column {
+                    Line(t("Limbă", "Language")) { Two("Română", "English", Model.en) { Model.language(it) } }
+                    Rule()
+                    val dark = Model.dark ?: androidx.compose.foundation.isSystemInDarkTheme()
+                    Line(t("Temă", "Theme")) { Two(t("Deschisă", "Light"), t("Întunecată", "Dark"), dark) { Model.theme(it) } }
+                    Rule()
+                    Line(t("Amprentă la deschidere", "Fingerprint to open")) { Switch(Model.guarded, { act.guard(it) }) }
+                    Rule()
+                    Line(t("Versiune", "Version") + " $version") {
+                        when (Updates.at) {
+                            Updates.At.Ready -> Press(t("Instalează", "Install") + " ${Updates.version}", main = true) { scope.launch { Updates.install(act) } }
+                            Updates.At.Checking -> Text(t("Verific...", "Checking..."), color = l.mu)
+                            Updates.At.Downloading -> Text("${Updates.pct}%", color = l.mu)
+                            Updates.At.Installing -> Text(t("Se instalează...", "Installing..."), color = l.mu)
+                            else -> Press(t("Actualizează", "Update")) { scope.launch { Updates.check(true) } }
+                        }
+                    }
+                    if (Updates.at == Updates.At.Latest || Updates.at == Updates.At.Failed) Text(
+                        if (Updates.at == Updates.At.Latest) t("Ai ultima versiune.", "You have the latest version.") else t("Nu a mers. Mai încearcă.", "It didn't work. Try again."),
+                        Modifier.padding(start = 20.dp, bottom = 16.dp), fontSize = 14.sp, color = if (Updates.at == Updates.At.Latest) l.ok else l.dg,
+                    )
+                }
+            }
+            Text("by norAz", color = l.mu, fontSize = 14.sp)
+        }
+    }
+}
+
+@Composable
+private fun Line(label: String, end: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(label, Modifier.weight(1f).padding(end = 12.dp))
+    end()
+}
+
+@Composable
+private fun Two(a: String, b: String, second: Boolean, pick: (Boolean) -> Unit) = Row(Modifier.clip(CircleShape).border(1.dp, l.ln, CircleShape)) {
+    listOf(a, b).forEachIndexed { i, s ->
+        val on = (i == 1) == second
+        Box(
+            Modifier.height(44.dp).background(if (on) l.sel else Color.Transparent).clickable(role = Role.RadioButton) { pick(i == 1) }.semantics { selected = on }.padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(s, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+    }
+}

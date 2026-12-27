@@ -1,8 +1,9 @@
 name: app
 on:
   push:
-    branches: [main]
-    paths: [app/**, site/**, tool/**, .github/workflows/app.yml]
+    # "phone" builds and checks everything, but nothing reaches the PCs from there.
+    branches: [main, phone]
+    paths: [app/**, phone/**, site/**, tool/**, .github/workflows/app.yml]
   workflow_dispatch:
 permissions:
   contents: write
@@ -82,6 +83,7 @@ jobs:
             app/shots
             app/setup.log
       - name: Release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -93,23 +95,119 @@ jobs:
           path: app/installer/out/Nremote-setup.exe
           retention-days: 3
 
-  # Only what passed the whole check reaches the PCs.
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - run: rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            app
+            phone/core
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: Version and keys
+        env:
+          SIGN: ${{ secrets.SIGN_KEY }}
+        run: |
+          pip install -q cryptography
+          SIGN_KEY=$(echo "$SIGN" | xargs); real=yes
+          [ ${#SIGN_KEY} -ge 30 ] || { SIGN_KEY=$(openssl rand -hex 32); real=no; }
+          echo "::add-mask::$SIGN_KEY"; export SIGN_KEY
+          base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\).*/\1/p' app/Cargo.toml | head -1)
+          python3 tool/release.py keys > /tmp/keys
+          echo "::add-mask::$(sed -n 's/^NREMOTE_ACCESS=//p' /tmp/keys)"
+          cat /tmp/keys >> "$GITHUB_ENV"; rm /tmp/keys
+          echo "NREMOTE_VERSION=$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "NREMOTE_BUILD=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          h=$(python3 tool/release.py apk "$RUNNER_TEMP/k"); echo "certificate $h, real key: $real"
+          # Another certificate would lock the phone out of updates.
+          if [ $real = yes ] && [ -f phone/cert.sha256 ]; then [ "$(cat phone/cert.sha256)" = "$h" ]; fi
+      - name: Core
+        working-directory: phone/core
+        run: |
+          export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
+          cargo test --release --locked
+          cargo ndk -t arm64-v8a -t x86_64 -P 30 -o ../app/src/main/jniLibs build --release --locked
+          ls -l ../app/src/main/jniLibs/*
+      - name: App
+        working-directory: phone
+        run: |
+          bt=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1); echo "BT=$bt" >> "$GITHUB_ENV"
+          pack() {
+            gradle -q --console=plain :app:assembleRelease
+            $bt/zipalign -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$1.tmp"
+            $bt/apksigner sign --key "$RUNNER_TEMP/k/key.pk8" --cert "$RUNNER_TEMP/k/cert.pem" --out "$1" "$1.tmp"
+            $bt/apksigner verify --print-certs "$1" | head -3; ls -l "$1"
+          }
+          pack ../both.apk
+          # Phones don't need the part for the emulator.
+          rm -r app/src/main/jniLibs/x86_64; pack ../Nremote.apk
+          rm -r "$RUNNER_TEMP/k"
+      - name: A PC to talk to
+        working-directory: app
+        run: cargo build --release --locked
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - name: The whole way
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          disable-animations: true
+          script: python3 phone/check.py both.apk app/target/release/Nremote
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-shots
+          path: phone/shots
+      - name: Pictures to the phone-shots branch
+        if: always()
+        working-directory: phone/shots
+        run: |
+          git init -q -b phone-shots; git add -A
+          git -c user.name=norAz -c user.email=razvannicu15@users.noreply.github.com commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" phone-shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: Nremote.apk
+          retention-days: 3
+
+  # Only what passed the whole check reaches the PCs and the phone.
   publish:
-    needs: windows
-    if: needs.windows.outputs.publish == 'yes'
+    needs: [windows, android]
+    if: needs.windows.outputs.publish == 'yes' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           name: setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
       - name: Sign and pack
         env:
           SIGN_KEY: ${{ secrets.SIGN_KEY }}
           SITE_PIN: ${{ secrets.SITE_PIN }}
         run: |
           pip install -q cryptography bcrypt
-          python3 tool/release.py pack "${{ needs.windows.outputs.version }}" "$GITHUB_RUN_NUMBER" Nremote-setup.exe out
+          python3 tool/release.py pack "${{ needs.windows.outputs.version }}" "$GITHUB_RUN_NUMBER" Nremote-setup.exe Nremote.apk out
           a=$(python3 tool/release.py keys | sed -n 's/^NREMOTE_ACCESS=//p'); echo "::add-mask::$a"; echo "ACCESS=$a" >> "$GITHUB_ENV"
       - id: host
         env:
@@ -136,7 +234,9 @@ jobs:
           done
           cmp live.json out/private/version.json
           curl -fsS -A Nremote -H "X-Nremote: $ACCESS" "$U/get.php?f=setup" -o live.exe; cmp live.exe Nremote-setup.exe
+          curl -fsS -A Nremote -H "X-Nremote: $ACCESS" "$U/get.php?f=phone" -o live.json; cmp live.json out/private/phone.json
+          curl -fsS -A Nremote -H "X-Nremote: $ACCESS" "$U/get.php?f=apk" -o live.apk; cmp live.apk Nremote.apk
           echo "OK  update on noraz.ro"
           code() { curl -s -A Mozilla/5.0 -o /dev/null -w '%{http_code}' "$1"; }
-          for f in "get.php?f=version" private/config.php private/version.json private/$(ls out/private | grep bin); do c=$(code "$U/$f"); echo "$c $f"; [ "$c" != 200 ]; done
+          for f in "get.php?f=version" "get.php?f=apk" private/config.php private/phone.json private/version.json private/$(ls out/private | grep bin); do c=$(code "$U/$f"); echo "$c $f"; [ "$c" != 200 ]; done
           curl -s -A Mozilla/5.0 "$U/" | grep -q 'name="pin"' && echo "OK  PIN page"
