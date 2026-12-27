@@ -113,6 +113,8 @@ try:
     open("/0nremote/Proiecte/Lista piese.xlsx", "wb").write(os.urandom(38_000))
     open("/0nremote/Proiecte/Backup.zip", "wb").write(os.urandom(150_000_000))
     open("/tmp/IMG_2041.jpg", "wb").write(os.urandom(3_400_000))
+    shell("settings put global hide_error_dialogs 1")
+    until("the virtual phone has settled", lambda: not find("isn't responding", part=True) or (tap("Wait", sec=5) and False), 120)
     print(adb("install", "-r", apk, timeout=300))
     shell("settings put system screen_off_timeout 1800000; settings put global device_name 'Telefonul meu'")
     adb("push", "/tmp/IMG_2041.jpg", "/sdcard/Download/IMG_2041.jpg")
