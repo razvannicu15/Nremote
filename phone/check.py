@@ -299,7 +299,7 @@ try:
             shell(f"input tap {v[1]} {v[2]}")
         return installed() == (v0 + 1, PKG)
     until("installed, by Nremote", done, 90)
-    H.version = 2; time.sleep(2)
+    H.version = 2; time.sleep(6)
     # "Later" holds for a day, whatever the version.
     shell(f"am start -W -n {PKG}/.MainActivity"); pin()
     until("still in the list after the update", lambda: find("ASUS-RAZVAN") and find("Pornit")); time.sleep(4)
@@ -307,6 +307,7 @@ try:
         raise SystemExit("FAILED: later must wait")
     tap("Setări"); tap("Instalează"); shot("versiune-noua-2"); tap("Actualizează")
     until("the next one needs only our question", lambda: installed() == (v0 + 2, PKG), 90)
+    time.sleep(6)
     shell(f"am start -W -n {PKG}/.MainActivity"); pin(); until("open after that too", lambda: find("ASUS-RAZVAN") and len(find("Pornit")) == 2)
 
     # A lost laptop, removed from the phone.
