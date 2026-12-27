@@ -86,6 +86,11 @@ def pc(name, port):
     return (d, str(port)), p
 
 
+def asks():
+    # Android hides the rest of its sheet from programs like this one.
+    return find("Tap to cancel authentication") or find("Enter your PIN", part=True)
+
+
 def pin():
     """Android's own sheet: the fingerprint, or the PIN of the phone."""
     time.sleep(2)
@@ -93,12 +98,12 @@ def pin():
         print("asked by hand:", adb("logcat", "-d", "-s", "Nremote")[-300:])
         v = (find("Unlock") or find("Deblochează"))[0]
         shell(f"input tap {v[1]} {v[2]}")
-    until("the phone asks for its PIN", lambda: find("PIN", part=True) and not find("Set a screen", part=True), 30)
+    until("the phone asks for its PIN", asks, 30)
     shot("android-cere")
     time.sleep(1.5)
     shell("input text 1234")
     shell("input keyevent 66")
-    time.sleep(1)
+    until("the PIN is accepted", lambda: not asks(), 15)
 
 
 def sha(path):
@@ -191,7 +196,7 @@ try:
     print("OK  folder with diacritics")
     shell("input keyevent 224"); shell("wm dismiss-keyguard"); time.sleep(1); shell("input text 1234"); shell("input keyevent 66"); time.sleep(1.5)
     shell(f"am start -W -n {PKG}/.MainActivity"); time.sleep(2)
-    if find("PIN", part=True):
+    if asks():
         pin()
     until("back in the files", lambda: find("Fișiere") or find("AIO-GARAJ"))
     if not find("Copiază"):
