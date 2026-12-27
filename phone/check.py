@@ -78,8 +78,9 @@ def whole(*names):
     """Names and labels on one line, at this phone's text size."""
     v = screen()
     for t in names:
-        for x in find(t, v):
-            if x[5] > 130:
+        # The lowest one: a switch or a button may carry the same name.
+        for x in sorted(find(t, v), key=lambda x: x[5])[:1]:
+            if x[5] > 100:
                 shot("rupt")
                 raise SystemExit(f"FAILED: {t} is broken over several lines ({x[5]} px)")
     print("OK  one line each:", ", ".join(names), flush=True)
