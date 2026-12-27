@@ -22,12 +22,20 @@ jobs:
           look page -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" "$U/"
           look ncommander -A Ncommander "https://noraz.ro/ncommander/version.json"
           for f in private/config.php private/version.json lib.php .ftp-deploy-sync-state.json; do look "$f" -A Mozilla/5.0 "$U/$f"; done
-          curl -fsS -A Nremote -H "X-Nremote: $A" "$U/get.php?f=version" -o v.json; curl -fsS -A Nremote -H "X-Nremote: $A" "$U/get.php?f=setup" -o s.exe
+          get() { for i in $(seq 40); do curl -sS -A Nremote -H "X-Nremote: $A" "$U/get.php?f=$1" -o "$2"; head -c 15 "$2" | grep -qi '<!doctype' || return 0; sleep 20; done; echo "$1: still another page"; return 1; }
+          get version v.json; get setup s.exe; get phone p.json; get apk p.apk
           python3 - <<'PY'
-          import hashlib, json, os, runpy, sys
-          m = json.load(open("v.json")); b = open("s.exe", "rb").read()
-          assert (len(b), hashlib.sha256(b).hexdigest()) == (m["size"], m["sha256"])
+          import hashlib, json, runpy, sys
           sys.argv = ["release.py", "none"]; key = runpy.run_path("tool/release.py")["key"].public_key()
-          key.verify(bytes.fromhex(m["sig"]), f"nremote-update/1\n{m['version']}\n{m['build']}\n{m['size']}\n{m['sha256']}".encode())
-          print("OK  installer and signature on noraz.ro:", m["version"])
+          for kind, note, file in ("update", "v.json", "s.exe"), ("phone", "p.json", "p.apk"):
+              m = json.load(open(note)); b = open(file, "rb").read()
+              assert (len(b), hashlib.sha256(b).hexdigest()) == (m["size"], m["sha256"])
+              key.verify(bytes.fromhex(m["sig"]), f"nremote-{kind}/1\n{m['version']}\n{m['build']}\n{m['size']}\n{m['sha256']}".encode())
+              print(f"OK  {kind} and its signature on noraz.ro:", m["version"], len(b))
           PY
+          bt=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $bt/apksigner verify --print-certs p.apk | grep -q "$(cat phone/cert.sha256)" && echo "OK  the phone app carries our certificate"
+          $bt/aapt2 dump badging p.apk | grep -E '^package|native-code' | cut -c1-120
+          for f in "get.php?f=version" "get.php?f=apk" private/config.php private/phone.json private/version.json; do
+            c=$(curl -s -A Mozilla/5.0 -o b -w '%{http_code}' "$U/$f"); echo "$c $f"; [ "$c" != 200 ]; done
+          curl -s -A "Mozilla/5.0 (Linux; Android 16)" "$U/" | grep -q 'name="pin"' && echo "OK  PIN page"
