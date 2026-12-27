@@ -3,7 +3,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, atomic::{AtomicBool, AtomicUsize, Ordering}},
+    sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering}},
     time::{Duration, Instant},
 };
 
@@ -61,6 +61,9 @@ pub struct View {
     /// checking, downloading, ready, installing, latest, error
     #[serde(default)]
     pub update_state: String,
+    /// A new version waits for a yes, and it is time to ask.
+    #[serde(default)]
+    pub update_ask: bool,
     /// Names of the PCs whose user is on this desktop now.
     #[serde(default)]
     pub guests: Vec<String>,
@@ -97,6 +100,8 @@ pub struct Node {
     /// A newer version, downloaded and checked.
     pub update: Mutex<Option<String>>,
     pub install_now: tokio::sync::Notify,
+    /// "Later": no question before this moment.
+    pub later: AtomicU64,
     /// The user pressed the button: no waiting for a quiet moment.
     pub asked: AtomicBool,
     on_desktop: Mutex<Vec<EndpointId>>,
@@ -153,6 +158,7 @@ impl Node {
             window: Default::default(),
             update: Default::default(),
             install_now: Default::default(),
+            later: AtomicU64::new(0),
             asked: AtomicBool::new(false),
             on_desktop: Default::default(),
             update_state: Default::default(),
@@ -564,6 +570,14 @@ impl Node {
         self.install_now.notify_one();
     }
 
+    pub fn update_state(&self) -> &'static str {
+        *self.update_state.lock().unwrap()
+    }
+
+    pub fn update_later(&self) {
+        self.later.store(crate::state::now() + 24 * 3600, Ordering::SeqCst);
+    }
+
     /// Without an id: this PC.
     pub fn rename(&self, id: &str, name: &str) -> Result<()> {
         let id = if id.is_empty() { self.ep.id() } else { id.parse()? };
@@ -764,7 +778,8 @@ impl Node {
             stay: s.stay,
             version: crate::update::VERSION.into(),
             update: self.update.lock().unwrap().clone(),
-            update_state: self.update_state.lock().unwrap().to_string(),
+            update_state: self.update_state().to_string(),
+            update_ask: self.update_state() == "ready" && crate::state::now() >= self.later.load(Ordering::SeqCst),
             guests,
         }
     }

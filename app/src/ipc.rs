@@ -35,6 +35,7 @@ pub enum Op {
     Rename { id: String, name: String },
     Stay { on: bool },
     Update,
+    Later,
     /// The rest of the connection goes to that PC's files (files.rs).
     Files { id: String },
 }
@@ -96,6 +97,7 @@ async fn run(n: &Arc<Node>, op: Op) -> Result<Value> {
         Op::Remove { id } => json!(n.remove(&id).await?),
         Op::Stay { on } => json!(n.set_stay(on)?),
         Op::Update => json!(n.update_now()),
+        Op::Later => json!(n.update_later()),
         Op::Files { .. } => bail!("not here"),
     })
 }

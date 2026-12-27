@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -84,6 +85,7 @@ fun App(dark: Boolean, act: MainActivity) = Look(dark) {
                 Model.screen == Model.Screen.Files -> Files(act)
                 else -> Pcs()
             }
+            if (Updates.ask && Model.phase == Model.Phase.Open && Model.job == null) NewVersion()
             Model.note?.let {
                 Surface(
                     Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 84.dp).widthIn(max = 480.dp).clickable { Model.note = null },
@@ -92,6 +94,32 @@ fun App(dark: Boolean, act: MainActivity) = Look(dark) {
             }
         }
     }
+}
+
+/** A new version: now or later. */
+@Composable
+private fun NewVersion() {
+    val ctx = LocalContext.current
+    AlertDialog(
+        { if (!Updates.busy) Updates.later() }, containerColor = l.sf,
+        title = { Text(t("Versiune nouă", "New version"), fontSize = 20.sp, fontWeight = FontWeight.Medium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    when (Updates.at) {
+                        Updates.At.Failed -> t("Nu a mers. Încerci din nou?", "It didn't work. Try again?")
+                        Updates.At.Downloading -> t("Se descarcă...", "Downloading...") + " ${Updates.pct}%"
+                        Updates.At.Installing -> t("Se instalează...", "Installing...")
+                        else -> t("Actualizezi Nremote la ${Updates.version}?", "Update Nremote to ${Updates.version}?")
+                    }, fontSize = 15.sp,
+                )
+                if (Updates.at == Updates.At.Downloading) LinearProgressIndicator({ Updates.pct / 100f }, Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = l.ac, trackColor = l.ln, gapSize = 0.dp, drawStopIndicator = {})
+                if (Updates.at == Updates.At.Installing) LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = l.ac, trackColor = l.ln)
+            }
+        },
+        confirmButton = { if (!Updates.busy) Press(t("Actualizează", "Update"), main = true) { Model.scope.launch { Updates.install(ctx) } } },
+        dismissButton = { if (!Updates.busy) TextButton({ Updates.later() }, Modifier.height(44.dp)) { Text(t("Mai târziu", "Later"), color = l.tx) } },
+    )
 }
 
 @Composable
@@ -166,8 +194,6 @@ private fun Pcs() {
     var menu by remember { mutableStateOf<Pc?>(null) }
     var naming by remember { mutableStateOf<Pc?>(null) }
     var removing by remember { mutableStateOf<Pc?>(null) }
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Nremote", Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Medium)
@@ -175,16 +201,6 @@ private fun Pcs() {
             Tap(Icons.settings, t("Setări", "Settings")) { Model.screen = Model.Screen.Settings }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).widthIn(max = 640.dp).align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Later versions install by themselves; Android wants a yes the first time.
-            if (Updates.asks && (Updates.at == Updates.At.Ready || Updates.at == Updates.At.Installing)) {
-                Card {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(t("Versiune nouă", "New version"), Modifier.weight(1f).padding(end = 12.dp))
-                        if (Updates.at == Updates.At.Ready) Press(t("Instalează", "Install"), main = true) { scope.launch { Updates.install(ctx) } }
-                        else CircularProgressIndicator(Modifier.padding(end = 8.dp).size(24.dp), color = l.ac, strokeWidth = 2.5.dp)
-                    }
-                }
-            }
             Card {
                 Column {
                     Model.pcs.forEachIndexed { i, p ->
@@ -344,14 +360,14 @@ private fun Prefs(act: MainActivity) {
                         Updates.At.Checking -> t("Caut...", "Checking...") to l.mu
                         Updates.At.Downloading -> t("Descarc", "Downloading") + " ${Updates.pct}%" to l.mu
                         Updates.At.Installing -> t("Se instalează...", "Installing...") to l.mu
-                        Updates.At.Ready -> (if (Updates.asks) t("E gata ${Updates.version}", "${Updates.version} is ready") else t("${Updates.version} se instalează când ieși", "${Updates.version} installs when you leave")) to l.ac
+                        Updates.At.Ready -> t("E una nouă: ${Updates.version}", "There is a new one: ${Updates.version}") to l.ac
                         Updates.At.Failed -> t("Nu a mers", "It didn't work") to l.dg
                         Updates.At.Latest -> t("Ai ultima versiune", "Up to date") to l.ok
-                        Updates.At.Idle -> t("Se actualizează singură", "Updates itself") to l.mu
+                        Updates.At.Idle -> null to l.mu
                     }
                     Line(t("Versiune", "Version") + " $version", word, color) {
                         when (Updates.at) {
-                            Updates.At.Ready -> Press(t("Instalează", "Install"), main = true) { scope.launch { Updates.install(act) } }
+                            Updates.At.Ready -> Press(t("Instalează", "Install"), main = true) { Updates.ask = true }
                             Updates.At.Checking, Updates.At.Downloading, Updates.At.Installing -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), color = l.ac, strokeWidth = 2.5.dp)
                             else -> Round(Icons.again, t("Caută o versiune nouă", "Look for a new version"), false) { scope.launch { Updates.check(true) } }
                         }

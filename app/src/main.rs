@@ -49,6 +49,8 @@ fn main() {
         // Beside the desktop window of a PC, and its files.
         #[cfg(windows)]
         ["session", port, id, name] => session::run(port, id, name),
+        // The question about a new version, in a small window of its own.
+        ["ask", version] => ui::run(None, Some((ui::ASK.into(), version.to_string())), false),
         ["files", id, name] => ui::run(None, Some((id.to_string(), name.to_string())), false),
         ["copy", dir, port, id, way, src, name, dst] => copy(dir, port, id, way, src, name, dst),
         ["ctl", dir, port, op] => ctl(dir, port, op),

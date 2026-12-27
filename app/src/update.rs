@@ -1,5 +1,6 @@
-//! Updates from noraz.ro. Only packages signed with our key are installed, only
-//! while nobody works through this PC, and a watcher (a copy of the version that
+//! Updates from noraz.ro. Only packages signed with our key are installed, once the
+//! user says yes. A PC where nobody answers for a day updates by itself, while nobody
+//! works through it. And a watcher (a copy of the version that
 //! worked) puts the old one back if the new one doesn't come up.
 
 use std::{path::Path, sync::{Arc, atomic::Ordering}, time::Duration};
@@ -51,7 +52,9 @@ pub async fn run(node: Arc<Node>) {
     let _ = timeout(Duration::from_secs(if test { 5 } else { 90 }), node.install_now.notified()).await;
     loop {
         match step(&node, &dir, &site).await {
-            Ok(_) => node.set_update("latest"),
+            // Still waiting for an answer: only looked again for something newer.
+            Ok(true) => continue,
+            Ok(false) => node.set_update("latest"),
             Err(e) => {
                 os::log(&format!("update: {e:#}"));
                 node.set_update("error");
@@ -68,19 +71,23 @@ fn client() -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder().user_agent("Nremote").connect_timeout(Duration::from_secs(15)).build()?)
 }
 
-async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
-    node.set_update("checking");
+/// True if a new version is still waiting for its yes.
+async fn step(node: &Node, dir: &Path, site: &str) -> Result<bool> {
+    // The question stays on screen while looking again.
+    if node.update_state() != "ready" {
+        node.set_update("checking");
+    }
     let http = client()?;
     let get = |f: &str| http.get(format!("{site}?f={f}")).header("X-Nremote", ACCESS);
     let p: Package = serde_json::from_str(&timeout(Duration::from_secs(40), async { get("version").send().await?.error_for_status()?.text().await }).await??)?;
     p.check("update", PUBLIC)?;
     if p.build <= BUILD.parse().unwrap_or(0) {
-        return Ok(());
+        return Ok(false);
     }
     // A version that failed here gets another chance after a day.
     if let Some((b, t)) = read::<(u64, u64)>(&dir.join("failed.json")) {
         if b == p.build && now() < t + 24 * 3600 && !node.asked.load(Ordering::SeqCst) {
-            return Ok(());
+            return Ok(false);
         }
     }
     let up = dir.join("update");
@@ -103,13 +110,28 @@ async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
         }
     }
     *node.update.lock().unwrap() = Some(p.version.clone());
-    // The right moment: nobody connected and the window closed, or the button.
     node.set_update("ready");
+    let test = site != SITE;
+    let patience = if test { 25 } else { 24 * 3600 };
+    // Counted from the first question for this version, or from the last "later".
+    let waits = dir.join("waits.json");
+    let first = match read::<(u64, u64)>(&waits) {
+        Some((b, t)) if b == p.build => t,
+        _ => {
+            let _ = std::fs::write(&waits, serde_json::to_vec(&(p.build, now()))?);
+            now()
+        }
+    };
+    let look = std::time::Instant::now();
     loop {
         let asked = node.asked.load(Ordering::SeqCst) || timeout(Duration::from_secs(5), node.install_now.notified()).await.is_ok();
         let window = node.window.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(10));
-        if asked || node.idle() && !window {
+        let silent = now() >= first.max(node.later.load(Ordering::SeqCst)) + patience;
+        if asked || silent && node.idle() && !window {
             break;
+        }
+        if look.elapsed() > Duration::from_secs(3 * 3600) {
+            return Ok(true);
         }
     }
     os::log(&format!("installing {}", p.version));
@@ -119,7 +141,7 @@ async fn step(node: &Node, dir: &Path, site: &str) -> Result<()> {
     install(dir, &file, p.build)?;
     // The installer stops this service; if it doesn't, the watcher has the last word.
     sleep(Duration::from_secs(1800)).await;
-    Ok(())
+    Ok(false)
 }
 
 fn detached(exe: &Path, args: &[&str]) -> Result<()> {

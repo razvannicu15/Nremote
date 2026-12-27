@@ -284,25 +284,22 @@ try:
     pin(); until("open again", lambda: find("ASUS-RAZVAN")); 
     # Fingerprint off: no more questions. Both ways ask for it.
     tap("Înapoi", sec=5) if find("Înapoi") else None
-    # New versions. The first one wants a yes, as Android asks; after that by themselves.
+    # New versions: a question, then Android's own question the first time only.
     H = site(); v0 = installed()[0]
-    shell("input keyevent 3"); time.sleep(2); shell(f"am start -W -n {PKG}/.MainActivity")
-    until("shows that there is a new version", lambda: find("Versiune nouă") and find("Instalează"), 60); shot("versiune-noua")
-    shell(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow"); tap("Instalează")
+    tap("Setări"); tap("Caută o versiune nouă")
+    until("asks about the new version", lambda: find("Versiune nouă") and find("Mai târziu"), 60); time.sleep(1); shot("versiune-noua")
+    tap("Mai târziu"); time.sleep(1); shot("setari-versiune-noua"); tap("Instalează")
+    shell(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow"); tap("Actualizează")
     until("Android asks once", lambda: find("Update"), 40); shot("android-intreaba"); tap("Update")
     until("installed, by Nremote", lambda: installed() == (v0 + 1, PKG), 60)
     H.version = 2; time.sleep(2)
+    # "Later" holds for a day, whatever the version.
     shell(f"am start -W -n {PKG}/.MainActivity"); pin()
-    until("still in the list after the update", lambda: find("ASUS-RAZVAN") and find("Pornit")); time.sleep(8)
+    until("still in the list after the update", lambda: find("ASUS-RAZVAN") and find("Pornit")); time.sleep(4)
     if find("Versiune nouă"):
-        raise SystemExit("FAILED: it still asks")
-    tap("Setări"); time.sleep(1); shot("se-instaleaza-singura"); shell("input keyevent 3")
-    # Android refuses silent updates that come too close to each other.
-    try:
-        until("the next version installs by itself", lambda: installed() == (v0 + 2, PKG), 75)
-    except SystemExit:
-        shell(f"am start -W -n {PKG}/.MainActivity"); time.sleep(3); shell("input keyevent 3")
-        until("the next version installs by itself, second try", lambda: installed() == (v0 + 2, PKG), 60)
+        raise SystemExit("FAILED: later must wait")
+    tap("Setări"); tap("Caută o versiune nouă"); tap("Actualizează")
+    until("the next one needs only our question", lambda: installed() == (v0 + 2, PKG), 90)
     shell(f"am start -W -n {PKG}/.MainActivity"); pin(); until("open after that too", lambda: find("ASUS-RAZVAN") and len(find("Pornit")) == 2)
 
     # A lost laptop, removed from the phone.

@@ -217,7 +217,11 @@ public static string Seen(int ms) {
   Set-Content "$env:RUNNER_TEMP\bad.iss" "[Setup]`nAppName=x`nAppVersion=1`nDefaultDirName={tmp}`nUninstallable=no`nCreateAppDir=no`nOutputDir=$env:RUNNER_TEMP`nOutputBaseFilename=bad`n[Files]`nSource: `"C:\Windows\System32\whoami.exe`"; DestDir: `"{commonpf64}\Nremote`"; DestName: `"Nremote.exe`"; Flags: ignoreversion; BeforeInstall: Halt`n[Code]`nprocedure Halt; var R: Integer; begin Exec(ExpandConstant('{sys}\sc.exe'), 'stop Nremote', '', 0, ewWaitUntilTerminated, R); Sleep(4000); end;"
   & $env:ISCC /Q "$env:RUNNER_TEMP\bad.iss"; if ($LASTEXITCODE) { throw 'bad.iss' }
   Offer "$env:RUNNER_TEMP\bad.exe" 900002
-  $null = Until 'broken update is in' 60 { (Get-FileHash $exe).Hash -ne $app }
+  $q = Until 'a small window asks about the new version' 40 { Get-Process Nremote | Where-Object MainWindowTitle -match 'versiune' }
+  Start-Sleep 3; Shot 'ask'
+  if ((Get-FileHash $exe).Hash -ne $app) { throw 'installed before the answer' }
+  # Nobody answers (in this check for some seconds, otherwise for a day).
+  $null = Until 'broken update is in, without an answer' 90 { (Get-FileHash $exe).Hash -ne $app }
   Remove-Item "$www\version.json"
   $null = Until 'the old version came back by itself' 120 { (Get-FileHash $exe).Hash -eq $app -and (Get-Service Nremote).Status -eq 'Running' -and (& $a).name }
 
@@ -225,6 +229,10 @@ public static string Seen(int ms) {
   # The way back ended the icon too; a user has it from sign-in.
   Start-Process $exe 'tray'; Start-Sleep 5
   Offer installer\out\Nremote-setup.exe 900003
+  $null = Until 'asks again for the next version' 60 { (& $a).update_ask }
+  $null = Ctl $main 47823 @{op = 'later'}; if ((& $a).update_ask) { throw 'later' }
+  Start-Sleep 40; if ((Get-FileHash $exe).Hash -ne $app -or (& $a).update_state -ne 'ready') { throw 'later must wait' }
+  'OK  later means later'
   $null = Ctl $main 47823 @{op = 'update'}
   $null = Until 'good update installs at once from the button' 150 { (& $log) -match 'installing 9.9.900003' -and (& $log)[-1] -match 'works' }
   Remove-Item "$www\version.json", "$main\update-site.txt"

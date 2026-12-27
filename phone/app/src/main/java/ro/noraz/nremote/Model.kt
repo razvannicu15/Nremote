@@ -83,8 +83,7 @@ object Model {
     /** A short word about what didn't work. */
     var note by mutableStateOf<String?>(null)
 
-    var visible = false
-        private set
+    private var visible = false
     private var leftAt = 0L
     private var ticker: Job? = null
     private var hush: Job? = null
@@ -93,7 +92,6 @@ object Model {
         app = a
         en = prefs.getString("lang", null)?.let { it == "en" } ?: (a.resources.configuration.locales[0].language != "ro")
         dark = prefs.getString("theme", null)?.let { it == "dark" }
-        Updates.plan(a)
         a.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             private var was = ""
             override fun onLinkPropertiesChanged(n: Network, p: LinkProperties) {
@@ -157,7 +155,6 @@ object Model {
         visible = false
         leftAt = SystemClock.elapsedRealtime()
         ticker?.cancel()
-        scope.launch { delay(8000); Updates.quietly(app) }
         scope.launch { delay(LEAVE + 500); maybeLock() }
     }
 
