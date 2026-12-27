@@ -88,6 +88,11 @@ def pc(name, port):
 
 def pin():
     """Android's own sheet: the fingerprint, or the PIN of the phone."""
+    time.sleep(2)
+    if find("Touch to unlock") or find("Atinge ca să deblochezi"):
+        print("asked by hand:", adb("logcat", "-d", "-s", "Nremote")[-300:])
+        v = (find("Unlock") or find("Deblochează"))[0]
+        shell(f"input tap {v[1]} {v[2]}")
     until("the phone asks for its PIN", lambda: find("PIN", part=True) and not find("Set a screen", part=True), 30)
     shot("android-cere")
     time.sleep(1.5)
@@ -125,7 +130,7 @@ try:
     until("asks for a screen lock first", lambda: find("Set a screen lock", part=True))
     shot("fara-blocaj")
     print(shell("locksettings set-pin 1234"))
-    shell("input keyevent 3"); time.sleep(1)
+    shell("input keyevent 3"); time.sleep(3)
     shell(f"am start -W -n {PKG}/.MainActivity")
     pin()
     until("first screen, in English", lambda: find("This phone's code"))
@@ -239,7 +244,7 @@ try:
 finally:
     try:
         shot("sfarsit")
-        open(f"{SHOTS}/log.txt", "w").write(adb("logcat", "-d", "-v", "time", "-s", "Nremote", "AndroidRuntime", "DEBUG"))
+        open(f"{SHOTS}/log.txt", "w").write("\n".join(x for x in adb("logcat", "-d", "-v", "time").splitlines() if re.search("noraz|Nremote|Biometric|AndroidRuntime|Keystore|Auth", x)))
         print(adb("logcat", "-d", "-v", "time", "-s", "AndroidRuntime:E")[-2500:])
     except Exception as e:
         print(e)

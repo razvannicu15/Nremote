@@ -53,6 +53,12 @@ class MainActivity : ComponentActivity() {
         Model.shown()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Back from setting a lock on the phone.
+        if (Model.phase == Model.Phase.NoLock) if (hasWindowFocus()) unlock() else fresh = true
+    }
+
     /** Asks by itself once at each opening; earlier than this Android takes the question back. */
     override fun onWindowFocusChanged(has: Boolean) {
         super.onWindowFocusChanged(has)
@@ -70,6 +76,7 @@ class MainActivity : ComponentActivity() {
         if (asking) return
         val door = try { vault.door() } catch (e: Exception) {
             // Without a lock on the phone the chip refuses to keep such a key.
+            Log.i("Nremote", "key: $e")
             Model.phase = if (getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure) {
                 Model.trouble = e.toString()
                 Model.Phase.Failed
