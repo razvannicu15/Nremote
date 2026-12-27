@@ -1,7 +1,8 @@
 """The whole way on a virtual phone, with two real "PCs" (the same program, on this computer)."""
 import hashlib, json, os, re, subprocess, sys, time
 
-apk, exe = sys.argv[1], os.path.abspath(sys.argv[2])
+BUILDS, exe = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+apk = f"{BUILDS}/test0.apk"
 SHOTS = os.path.join(os.path.dirname(__file__), "shots")
 os.makedirs(SHOTS, exist_ok=True)
 PKG = "ro.noraz.nremote"
@@ -44,7 +45,7 @@ def screen():
             continue
         for t in {a.get("text", ""), a.get("content-desc", "")} - {""}:
             t = t.replace("&#10;", "\n").replace("&amp;", "&")
-            out.append((t, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2, a.get("enabled"), a.get("selected")))
+            out.append((t, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2, a.get("enabled"), a.get("selected"), b[3] - b[1]))
     return out
 
 
@@ -71,6 +72,49 @@ def tap(t, i=0, sec=30, part=False):
     v = until(f"tap {t}", lambda: (lambda f: f if len(f) > abs(i) - (i < 0) else None)(find(t, part=part)), sec)[i]
     shell(f"input tap {v[1]} {v[2]}")
     time.sleep(0.8)
+
+
+def whole(*names):
+    """Names and labels on one line, at this phone's text size."""
+    v = screen()
+    for t in names:
+        for x in find(t, v):
+            if x[5] > 130:
+                shot("rupt")
+                raise SystemExit(f"FAILED: {t} is broken over several lines ({x[5]} px)")
+    print("OK  one line each:", ", ".join(names), flush=True)
+
+
+def fonts(name):
+    for f in ("2.0", "1.0"):
+        shell(f"settings put system font_scale {f}"); time.sleep(2.5); shot(f"{name}-text-{f}")
+    shell("settings put system font_scale 1.3"); time.sleep(2)
+
+
+def site():
+    """What noraz.ro does for the app: get.php?f=phone and f=apk."""
+    import http.server, threading
+
+    class H(http.server.BaseHTTPRequestHandler):
+        version = 1
+
+        def do_GET(self):
+            what = {"phone": f"test{H.version}.json", "apk": f"test{H.version}.apk"}.get(self.path.split("f=")[-1])
+            ok = what and self.headers.get("X-Nremote")
+            b = open(f"{BUILDS}/{what}", "rb").read() if ok else b""
+            self.send_response(200 if ok else 404); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+
+        def log_message(self, *_):
+            pass
+
+    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8099), H).serve_forever, daemon=True).start()
+    adb("reverse", "tcp:8099", "tcp:8099")
+    return H
+
+
+def installed():
+    d = shell(f"dumpsys package {PKG}")
+    return int(re.search(r"versionCode=(\d+)", d)[1]), (re.search(r"installerPackageName=(\S+)", d) or [0, "-"])[1]
 
 
 def ctl(pc, **op):
@@ -115,8 +159,8 @@ def far_sha(path):
 
 
 try:
-    a, pa = pc("AIO-GARAJ", 47900)
-    b, pb = pc("LIVING", 47901)
+    a, pa = pc("ASUS-RAZVAN", 47900)
+    b, pb = pc("PC DORMITOR", 47901)
     # Folders of "the PC", first in its list.
     sh("sudo", "sh", "-c", "mkdir -p /0nremote/Proiecte /0nremote/Gol && chmod -R 777 /0nremote")
     os.makedirs("/0nremote/Proiecte/Desene/2026")
@@ -130,6 +174,9 @@ try:
     shell("settings put system screen_off_timeout 1800000; settings put global device_name 'Telefonul meu'")
     adb("push", "/tmp/IMG_2041.jpg", "/sdcard/Download/IMG_2041.jpg")
 
+    # As on the user's phone: narrower, and with larger text.
+    shell("wm size 1080x2340; wm density 480; settings put system font_scale 1.3"); time.sleep(3)
+
     # Without a lock on the phone it doesn't go on.
     shell(f"am start -W -n {PKG}/.MainActivity")
     until("asks for a screen lock first", lambda: find("Set a screen lock", part=True))
@@ -139,7 +186,7 @@ try:
     shell(f"am start -W -n {PKG}/.MainActivity")
     pin()
     until("first screen, in English", lambda: find("This phone's code"))
-    tap("Settings"); tap("Română"); shot("setari")
+    tap("Settings"); tap("Română"); time.sleep(1); shot("setari"); whole("Limbă", "Temă", "Cere amprenta"); fonts("setari")
     shell("input keyevent 4")
     v = until("shows its code", lambda: re.search(r"\b[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}\b", "\n".join(x[0] for x in screen())))
     shot("prima-pornire")
@@ -150,17 +197,17 @@ try:
     if who != "Telefonul meu":
         raise SystemExit(f"FAILED: name {who}")
     ctl(a, op="add", code=v[0])
-    until("the PC is in the list, on", lambda: find("AIO-GARAJ") and find("Pornit"))
+    until("the PC is in the list, on", lambda: find("ASUS-RAZVAN") and find("Pornit"))
     p = until("the PC knows it is a phone", lambda: [x for x in ctl(a, op="view")["peers"] if x["phone"] and x["status"] == "on"])[0]
     # The other PC, added from the phone.
     code = until("second PC shows a code", lambda: ctl(b, op="view")["code"])
     tap("Adaugă PC"); tap("Cod"); shell(f"input text {code}")
     shell("input keyevent 4"); time.sleep(1)
     shot("adauga"); tap("Caută")
-    until("finds it", lambda: find("LIVING"), 60); shot("adauga-gasit"); tap("Adaugă")
+    until("finds it", lambda: find("PC DORMITOR"), 60); shot("adauga-gasit"); tap("Adaugă")
     until("both PCs on", lambda: len(find("Pornit")) == 2)
     until("the PCs know each other too", lambda: len([x for x in ctl(b, op="view")["peers"] if x["status"] == "on"]) == 2)
-    shot("lista")
+    shot("lista"); whole("ASUS-RAZVAN", "PC DORMITOR", "Pornit"); fonts("lista")
 
     # Nobody goes into the phone.
     try:
@@ -170,13 +217,13 @@ try:
         print("OK  a PC can't open the phone:", e)
 
     # Two panels.
-    tap("Fișiere")
+    tap("Fișiere ASUS-RAZVAN")
     until("asks for access to files", lambda: find("Permite")); shot("permite")
     tap("Permite"); time.sleep(1.5); shot("permisiune-android")
     shell(f"appops set {PKG} MANAGE_EXTERNAL_STORAGE allow"); shell("input keyevent 4")
     until("phone's folders", lambda: find("Download"))
     tap("/"); tap("0nremote"); tap("Proiecte"); tap("Download")
-    until("both panels", lambda: find("Backup.zip") and find("IMG_2041.jpg")); shot("fisiere")
+    until("both panels", lambda: find("Backup.zip") and find("IMG_2041.jpg")); shot("fisiere"); whole("ASUS-RAZVAN", "Copiază", "Mută", "Redenumește", "Nou", "Șterge"); fonts("fisiere")
 
     # Phone -> PC.
     tap("Selectează IMG_2041.jpg"); shot("ales"); tap("Copiază"); time.sleep(2)
@@ -198,9 +245,9 @@ try:
     shell(f"am start -W -n {PKG}/.MainActivity"); time.sleep(2)
     if asks():
         pin()
-    until("back in the files", lambda: find("Fișiere") or find("AIO-GARAJ"))
+    until("back in the files", lambda: find("ASUS-RAZVAN"))
     if not find("Copiază"):
-        tap("Fișiere"); 
+        tap("Fișiere ASUS-RAZVAN")
     until("last folders remembered", lambda: len(find("Backup.zip")) == 2)
 
     # New, rename, delete.
@@ -222,23 +269,45 @@ try:
     # A PC that goes silent.
     pb.kill()
     tap("Înapoi")
-    until("LIVING is gone from the network", lambda: find("Fără legătură") and find("Pornește"), 60); shot("fara-legatura")
-    tap("Pornește"); until("wakes", lambda: find("Se trezește..."), 10); shot("se-trezeste")
-    b, pb = pc("LIVING", 47901)
+    until("PC DORMITOR is gone from the network", lambda: find("Fără legătură") and find("Pornește PC DORMITOR"), 60); shot("fara-legatura"); whole("Fără legătură", "PC DORMITOR")
+    tap("Pornește PC DORMITOR"); until("wakes", lambda: find("Se trezește..."), 10); shot("se-trezeste")
+    b, pb = pc("PC DORMITOR", 47901)
     until("back by itself", lambda: len(find("Pornit")) == 2, 60)
     tap("Setări"); tap("Întunecată"); shell("input keyevent 4"); time.sleep(1); shot("lista-intunecata")
-    tap("Fișiere"); time.sleep(2.5); shot("fisiere-intunecate"); shell("input keyevent 3")
+    # Tapping the row does the same as its button.
+    tap("ASUS-RAZVAN"); time.sleep(2.5); shot("fisiere-intunecate"); shell("input keyevent 3")
 
     # Locks itself after a minute.
     time.sleep(64)
     until("the PCs see the phone leave", lambda: [x for x in ctl(a, op="view")["peers"] if x["phone"] and x["status"] != "on"], 40)
     shell(f"am start -W -n {PKG}/.MainActivity"); time.sleep(1.5); shot("blocat")
-    pin(); until("open again", lambda: find("AIO-GARAJ")); 
+    pin(); until("open again", lambda: find("ASUS-RAZVAN")); 
     # Fingerprint off: no more questions. Both ways ask for it.
     tap("Înapoi", sec=5) if find("Înapoi") else None
+    # New versions. The first one wants a yes, as Android asks; after that by themselves.
+    H = site(); v0 = installed()[0]
+    shell("input keyevent 3"); time.sleep(2); shell(f"am start -W -n {PKG}/.MainActivity")
+    until("shows that there is a new version", lambda: find("Versiune nouă") and find("Instalează"), 60); shot("versiune-noua")
+    shell(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow"); tap("Instalează")
+    until("Android asks once", lambda: find("Update"), 40); shot("android-intreaba"); tap("Update")
+    until("installed, by Nremote", lambda: installed() == (v0 + 1, PKG), 60)
+    H.version = 2; time.sleep(2)
+    shell(f"am start -W -n {PKG}/.MainActivity"); pin()
+    until("still in the list after the update", lambda: find("ASUS-RAZVAN") and find("Pornit")); time.sleep(8)
+    if find("Versiune nouă"):
+        raise SystemExit("FAILED: it still asks")
+    tap("Setări"); time.sleep(1); shot("se-instaleaza-singura"); shell("input keyevent 3")
+    # Android refuses silent updates that come too close to each other.
+    try:
+        until("the next version installs by itself", lambda: installed() == (v0 + 2, PKG), 75)
+    except SystemExit:
+        shell(f"am start -W -n {PKG}/.MainActivity"); time.sleep(3); shell("input keyevent 3")
+        until("the next version installs by itself, second try", lambda: installed() == (v0 + 2, PKG), 60)
+    shell(f"am start -W -n {PKG}/.MainActivity"); pin(); until("open after that too", lambda: find("ASUS-RAZVAN") and len(find("Pornit")) == 2)
+
     # A lost laptop, removed from the phone.
-    tap("Opțiuni LIVING"); shot("optiuni"); tap("Elimină"); shot("elimina"); tap("Elimină", -1)
-    until("removed everywhere", lambda: not find("LIVING") and ctl(b, op="view")["code"] and not [x for x in ctl(a, op="view")["peers"] if x["name"] == "LIVING"])
+    tap("Opțiuni PC DORMITOR"); shot("optiuni"); tap("Elimină"); shot("elimina"); tap("Elimină", -1)
+    until("removed everywhere", lambda: not find("PC DORMITOR") and ctl(b, op="view")["code"] and not [x for x in ctl(a, op="view")["peers"] if x["name"] == "PC DORMITOR"])
     # A lost phone, removed from a PC.
     ctl(a, op="remove", id=p["id"])
     until("the removed phone starts over with a code", lambda: find("Codul acestui telefon")); shot("telefon-eliminat")

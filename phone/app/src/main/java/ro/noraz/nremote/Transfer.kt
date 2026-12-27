@@ -82,6 +82,7 @@ class Transfer : Service() {
         awake?.let { if (it.isHeld) it.release() }
         wifi?.let { if (it.isHeld) it.release() }
         Model.maybeLock()
+        Model.scope.launch { Updates.quietly(applicationContext) }
         super.onDestroy()
     }
 

@@ -105,4 +105,4 @@ elif sys.argv[1] == "pack":
 elif sys.argv[1] == "apk":
     apk_key(sys.argv[2])
 elif sys.argv[1] == "sign":  # for the check: version, build, file -> manifest
-    print(json.dumps(manifest(sys.argv[2], sys.argv[3], open(sys.argv[4], "rb").read())))
+    print(json.dumps(manifest(sys.argv[2], sys.argv[3], open(sys.argv[4], "rb").read(), *sys.argv[5:6])))

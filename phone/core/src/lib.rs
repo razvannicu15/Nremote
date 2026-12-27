@@ -32,6 +32,8 @@ mod os {
 }
 
 mod update {
+    /// Another one only in the check on GitHub.
+    pub const SITE: &str = match option_env!("NREMOTE_SITE") { Some(v) => v, None => "https://noraz.ro/nremote/get.php" };
     pub const VERSION: &str = match option_env!("NREMOTE_VERSION") { Some(v) => v, None => env!("CARGO_PKG_VERSION") };
     pub const BUILD: &str = match option_env!("NREMOTE_BUILD") { Some(v) => v, None => "0" };
     pub const PUBLIC: &str = match option_env!("NREMOTE_PUBLIC") { Some(v) => v, None => "" };
@@ -249,7 +251,7 @@ fn run(op: Op) -> Result<Value> {
             }
             json!(true)
         }
-        Op::Site => json!({ "version": update::VERSION, "access": update::ACCESS, "updates": !update::PUBLIC.is_empty() }),
+        Op::Site => json!({ "url": update::SITE, "version": update::VERSION, "access": update::ACCESS, "updates": !update::PUBLIC.is_empty() }),
         Op::Newer { text } => {
             let p: package::Package = serde_json::from_str(&text)?;
             p.check("phone", update::PUBLIC)?;

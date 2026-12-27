@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -64,6 +65,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -153,7 +155,7 @@ fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
 private fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(l.ln))
 
 @Composable
-fun Head(title: String, back: () -> Unit) = Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+fun Head(title: String, back: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
     Tap(Icons.back, t("Înapoi", "Back"), onClick = back)
     Text(title, fontSize = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1)
 }
@@ -173,12 +175,13 @@ private fun Pcs() {
             Tap(Icons.settings, t("Setări", "Settings")) { Model.screen = Model.Screen.Settings }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).widthIn(max = 640.dp).align(Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (Updates.at == Updates.At.Ready || Updates.at == Updates.At.Downloading || Updates.at == Updates.At.Installing) {
+            // Later versions install by themselves; Android wants a yes the first time.
+            if (Updates.asks && (Updates.at == Updates.At.Ready || Updates.at == Updates.At.Installing)) {
                 Card {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(t("Versiunea ${Updates.version}", "Version ${Updates.version}"), Modifier.weight(1f))
-                        if (Updates.at == Updates.At.Ready) Press(t("Actualizează", "Update")) { scope.launch { Updates.install(ctx) } }
-                        else Text(if (Updates.at == Updates.At.Downloading) "${Updates.pct}%" else t("Se instalează...", "Installing..."), Modifier.padding(end = 12.dp), color = l.mu)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("Versiune nouă", "New version"), Modifier.weight(1f).padding(end = 12.dp))
+                        if (Updates.at == Updates.At.Ready) Press(t("Instalează", "Install"), main = true) { scope.launch { Updates.install(ctx) } }
+                        else CircularProgressIndicator(Modifier.padding(end = 8.dp).size(24.dp), color = l.ac, strokeWidth = 2.5.dp)
                     }
                 }
             }
@@ -212,8 +215,9 @@ private fun Pcs() {
 private fun Choice(label: String, color: Color, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) { Text(label, color = color) }
 
+/** The whole row does the obvious thing: opens the files of a PC that is on. */
 @Composable
-private fun PcRow(p: Pc, menu: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun PcRow(p: Pc, menu: () -> Unit) {
     val on = p.status == "on"
     val (label, color) = when {
         p.phone -> t("Telefon", "Phone") to l.mu
@@ -223,19 +227,25 @@ private fun PcRow(p: Pc, menu: () -> Unit) = Row(Modifier.fillMaxWidth().heightI
         p.status == "off" -> t("Oprit", "Off") to l.mu
         else -> t("Fără legătură", "Not reachable") to l.mu
     }
-    Column(Modifier.weight(1f)) {
-        Text(p.name, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val full = on || p.status == "waking"
-            Box(Modifier.size(10.dp).clip(CircleShape).then(if (full) Modifier.background(color) else Modifier.border(2.dp, color, CircleShape)))
-            Text(label + if (p.relay) t(", prin releu", ", via relay") else "", fontSize = 14.sp, color = color)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable(enabled = on && !p.phone) { Model.files(p) }.padding(start = 20.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(p.name, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val full = on || p.status == "waking"
+                Box(Modifier.size(10.dp).clip(CircleShape).then(if (full) Modifier.background(color) else Modifier.border(2.dp, color, CircleShape)))
+                Text(label + if (p.relay) t(", prin releu", ", via relay") else "", fontSize = 14.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
+        if (!p.phone) when {
+            on -> Round(Icons.open, t("Fișiere ", "Files ") + p.name, true) { Model.files(p) }
+            p.status == "waking" -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), color = l.sl, strokeWidth = 2.5.dp) }
+            else -> Round(Icons.power, t("Pornește ", "Wake ") + p.name, false) { Model.wake(p) }
+        }
+        Tap(Icons.more, t("Opțiuni ", "Options ") + p.name, l.mu, menu)
     }
-    if (!p.phone) when {
-        on -> Press(t("Fișiere", "Files"), main = true) { Model.files(p) }
-        p.status != "waking" -> Press(t("Pornește", "Wake")) { Model.wake(p) }
-    }
-    Tap(Icons.more, t("Opțiuni ", "Options ") + p.name, l.mu, menu)
 }
 
 @Composable
@@ -319,26 +329,33 @@ private fun Prefs(act: MainActivity) {
         Column(Modifier.widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Card {
                 Column {
-                    Line(t("Limbă", "Language")) { Two("Română", "English", Model.en) { Model.language(it) } }
+                    Line(t("Limbă", "Language")) {
+                        Two(Model.en, { Model.language(it) }, "Română", "English") { second -> Text(if (second) "EN" else "RO", fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+                    }
                     Rule()
                     val dark = Model.dark ?: androidx.compose.foundation.isSystemInDarkTheme()
-                    Line(t("Temă", "Theme")) { Two(t("Deschisă", "Light"), t("Întunecată", "Dark"), dark) { Model.theme(it) } }
+                    Line(t("Temă", "Theme")) {
+                        Two(dark, { Model.theme(it) }, t("Deschisă", "Light"), t("Întunecată", "Dark")) { second -> Sign(if (second) Icons.moon else Icons.sun, null, size = 22.dp) }
+                    }
                     Rule()
-                    Line(t("Amprentă la deschidere", "Fingerprint to open")) { Switch(Model.guarded, { act.guard(it) }) }
+                    Line(t("Cere amprenta", "Ask for fingerprint")) { Switch(Model.guarded, { act.guard(it) }, Modifier.semantics { contentDescription = t("Cere amprenta", "Ask for fingerprint") }) }
                     Rule()
-                    Line(t("Versiune", "Version") + " $version") {
+                    val (word, color) = when (Updates.at) {
+                        Updates.At.Checking -> t("Caut...", "Checking...") to l.mu
+                        Updates.At.Downloading -> t("Descarc", "Downloading") + " ${Updates.pct}%" to l.mu
+                        Updates.At.Installing -> t("Se instalează...", "Installing...") to l.mu
+                        Updates.At.Ready -> (if (Updates.asks) t("E gata ${Updates.version}", "${Updates.version} is ready") else t("${Updates.version} se instalează când ieși", "${Updates.version} installs when you leave")) to l.ac
+                        Updates.At.Failed -> t("Nu a mers", "It didn't work") to l.dg
+                        Updates.At.Latest -> t("Ai ultima versiune", "Up to date") to l.ok
+                        Updates.At.Idle -> t("Se actualizează singură", "Updates itself") to l.mu
+                    }
+                    Line(t("Versiune", "Version") + " $version", word, color) {
                         when (Updates.at) {
-                            Updates.At.Ready -> Press(t("Instalează", "Install") + " ${Updates.version}", main = true) { scope.launch { Updates.install(act) } }
-                            Updates.At.Checking -> Text(t("Verific...", "Checking..."), color = l.mu)
-                            Updates.At.Downloading -> Text("${Updates.pct}%", color = l.mu)
-                            Updates.At.Installing -> Text(t("Se instalează...", "Installing..."), color = l.mu)
-                            else -> Press(t("Actualizează", "Update")) { scope.launch { Updates.check(true) } }
+                            Updates.At.Ready -> Press(t("Instalează", "Install"), main = true) { scope.launch { Updates.install(act) } }
+                            Updates.At.Checking, Updates.At.Downloading, Updates.At.Installing -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), color = l.ac, strokeWidth = 2.5.dp)
+                            else -> Round(Icons.again, t("Caută o versiune nouă", "Look for a new version"), false) { scope.launch { Updates.check(true) } }
                         }
                     }
-                    if (Updates.at == Updates.At.Latest || Updates.at == Updates.At.Failed) Text(
-                        if (Updates.at == Updates.At.Latest) t("Ai ultima versiune.", "You have the latest version.") else t("Nu a mers. Mai încearcă.", "It didn't work. Try again."),
-                        Modifier.padding(start = 20.dp, bottom = 16.dp), fontSize = 14.sp, color = if (Updates.at == Updates.At.Latest) l.ok else l.dg,
-                    )
                 }
             }
             Text("by norAz", color = l.mu, fontSize = 14.sp)
@@ -347,18 +364,23 @@ private fun Prefs(act: MainActivity) {
 }
 
 @Composable
-private fun Line(label: String, end: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.weight(1f).padding(end = 12.dp))
-    end()
-}
+private fun Line(label: String, under: String? = null, color: Color = Color.Unspecified, end: @Composable () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label)
+            if (under != null) Text(under, fontSize = 14.sp, color = color)
+        }
+        end()
+    }
 
+/** Two choices of the same width; short signs, so the row holds at any text size. */
 @Composable
-private fun Two(a: String, b: String, second: Boolean, pick: (Boolean) -> Unit) = Row(Modifier.clip(CircleShape).border(1.dp, l.ln, CircleShape)) {
+private fun Two(second: Boolean, pick: (Boolean) -> Unit, a: String, b: String, sign: @Composable (Boolean) -> Unit) = Row(Modifier.clip(CircleShape).border(1.dp, l.ln, CircleShape)) {
     listOf(a, b).forEachIndexed { i, s ->
         val on = (i == 1) == second
         Box(
-            Modifier.height(44.dp).background(if (on) l.sel else Color.Transparent).clickable(role = Role.RadioButton) { pick(i == 1) }.semantics { selected = on }.padding(horizontal = 14.dp),
+            Modifier.size(60.dp, 44.dp).background(if (on) l.sel else Color.Transparent).clickable(role = Role.RadioButton) { pick(i == 1) }.semantics { selected = on; contentDescription = s },
             contentAlignment = Alignment.Center,
-        ) { Text(s, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+        ) { sign(i == 1) }
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -48,6 +51,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
@@ -92,14 +98,13 @@ fun Files(act: MainActivity) {
         val beside = maxWidth >= 600.dp || maxWidth > maxHeight
         val low = maxHeight < 480.dp
         Column(Modifier.fillMaxSize()) {
-            if (!low) Head(t("Fișiere", "Files"), leave)
             if (beside) Row(Modifier.weight(1f)) {
-                Panel(0, act, Modifier.weight(1f).fillMaxHeight())
+                Panel(0, act, leave, Modifier.weight(1f).fillMaxHeight())
                 Box(Modifier.width(1.dp).fillMaxHeight().background(l.ln))
-                Panel(1, act, Modifier.weight(1f).fillMaxHeight())
+                Panel(1, act, null, Modifier.weight(1f).fillMaxHeight())
             } else {
-                Panel(0, act, Modifier.weight(1f).fillMaxWidth())
-                Panel(1, act, Modifier.weight(1f).fillMaxWidth())
+                Panel(0, act, leave, Modifier.weight(1f).fillMaxWidth())
+                Panel(1, act, null, Modifier.weight(1f).fillMaxWidth())
             }
             Model.job?.let { j ->
                 Row(Modifier.fillMaxWidth().background(l.sf).padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -118,13 +123,15 @@ fun Files(act: MainActivity) {
             val free = Model.job == null
             val some = free && a.marks.isNotEmpty()
             val way = if (beside) 2 + Model.active else Model.active
+            val names = listOf(t("Copiază", "Copy"), t("Mută", "Move"), t("Redenumește", "Rename"), t("Nou", "New"), t("Șterge", "Delete"))
+            val (text, wide) = fit(names, this@BoxWithConstraints.maxWidth)
             Row(Modifier.fillMaxWidth().height(if (low) 56.dp else 68.dp)) {
                 val copy = { m: Boolean -> act.mayNotify(); Model.copy(m) }
-                Key(Icons.copy[way], t("Copiază", "Copy"), some && b.path.isNotEmpty()) { copy(false) }
-                Key(Icons.move[way], t("Mută", "Move"), some && b.path.isNotEmpty()) { copy(true) }
-                Key(Icons.rename, t("Redenumește", "Rename"), free && a.marks.size == 1, wide = 1.35f) { naming = a.marks.first() }
-                Key(Icons.fresh, t("Nou", "New"), free && a.path.isNotEmpty() && a.error == null) { making = true }
-                Key(Icons.delete, t("Șterge", "Delete"), some, l.dg) { deleting = a.marks }
+                Key(Icons.copy[way], names[0], text, wide[0], some && b.path.isNotEmpty()) { copy(false) }
+                Key(Icons.move[way], names[1], text, wide[1], some && b.path.isNotEmpty()) { copy(true) }
+                Key(Icons.rename, names[2], text, wide[2], free && a.marks.size == 1) { naming = a.marks.first() }
+                Key(Icons.fresh, names[3], text, wide[3], free && a.path.isNotEmpty() && a.error == null) { making = true }
+                Key(Icons.delete, names[4], text, wide[4], some, l.dg) { deleting = a.marks }
             }
         }
     }
@@ -150,17 +157,37 @@ fun Files(act: MainActivity) {
     }
 }
 
+/** As in Ncommander: one text size for all five, and longer words get more room. */
 @Composable
-private fun RowScope.Key(i: ImageVector, label: String, enabled: Boolean, color: Color = l.tx, wide: Float = 1f, onClick: () -> Unit) = Column(
+private fun fit(names: List<String>, width: Dp): Pair<TextUnit, List<Float>> {
+    val m = rememberTextMeasurer()
+    val style = LocalTextStyle.current.copy(fontWeight = FontWeight.Medium)
+    val d = LocalDensity.current
+    return remember(names, width, d, style) {
+        with(d) {
+            var size = 12.sp.toDp()
+            while (true) {
+                val w = names.map { maxOf(m.measure(it, style.copy(fontSize = size.toSp()), maxLines = 1).size.width.toDp() + 10.dp, 48.dp) }
+                val sum = w.fold(0.dp) { a, b -> a + b }
+                if (sum <= width || size <= 9.dp) return@with size.toSp() to w.map { (it + (width - sum) / names.size).value.coerceAtLeast(1f) }
+                size -= 0.25.dp
+            }
+            @Suppress("UNREACHABLE_CODE") error("")
+        }
+    }
+}
+
+@Composable
+private fun RowScope.Key(i: ImageVector, label: String, text: TextUnit, wide: Float, enabled: Boolean, color: Color = l.tx, onClick: () -> Unit) = Column(
     Modifier.weight(wide).fillMaxHeight().alpha(if (enabled) 1f else 0.38f).clickable(enabled, role = Role.Button, onClick = onClick),
     verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Sign(i, null, color)
-    Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+    Text(label, color = color, fontSize = text, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
 }
 
 @Composable
-private fun Panel(n: Int, act: MainActivity, modifier: Modifier) {
+private fun Panel(n: Int, act: MainActivity, back: (() -> Unit)?, modifier: Modifier) {
     val p = Model.panes[n]
     val phone = p.id.isEmpty()
     val name = if (phone) t("Telefon", "Phone") else Model.pcs.find { it.id == p.id }?.name ?: ""
@@ -168,13 +195,17 @@ private fun Panel(n: Int, act: MainActivity, modifier: Modifier) {
     Column(modifier.background(l.sf)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(l.ln))
         Row(
-            Modifier.fillMaxWidth().height(48.dp).background(if (on) l.sel else Color.Transparent).clickable { Model.active = n }.semantics { selected = on },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(if (on) l.sel else Color.Transparent).clickable { Model.active = n }.semantics { selected = on },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(if (on) l.ac else Color.Transparent))
-            Sign(if (phone) Icons.phone else Icons.pc, null, size = 22.dp)
-            Text(name, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text(Model.crumbs(p), Modifier.weight(1f).padding(end = 12.dp), fontSize = 14.sp, color = l.mu, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            if (back != null) Tap(Icons.back, t("Înapoi", "Back"), onClick = back)
+            else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Sign(if (phone) Icons.phone else Icons.pc, null, size = 22.dp) }
+            Column(Modifier.weight(1f).heightIn(min = 52.dp).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 5.dp), verticalArrangement = Arrangement.Center) {
+                Text(name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val path = Model.crumbs(p)
+                if (path.isNotEmpty()) Text(path, fontSize = 13.sp, color = l.mu, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -237,13 +268,13 @@ private fun Rows(n: Int, p: Pane) {
                     }
                 }
                 Column(Modifier.weight(1f).heightIn(min = 56.dp).clickable(onClick = if (x.dir) open else mark).padding(end = 16.dp, top = 6.dp, bottom = 6.dp), verticalArrangement = Arrangement.Center) {
-                    Text(x.name, fontSize = 15.sp, lineHeight = 19.sp)
+                    Text(x.name, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     val info = when {
                         x.root != null -> size(x.size) + t(" liber", " free")
                         x.dir -> day.format(Date(x.time * 1000))
                         else -> size(x.size) + "  ·  " + day.format(Date(x.time * 1000))
                     }
-                    Text(info, fontSize = 13.sp, lineHeight = 17.sp, color = l.mu)
+                    Text(info, fontSize = 13.sp, color = l.mu, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(l.ln))

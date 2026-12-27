@@ -127,7 +127,7 @@ jobs:
           pip install -q cryptography
           SIGN_KEY=$(echo "$SIGN" | xargs); real=yes
           [ ${#SIGN_KEY} -ge 30 ] || { SIGN_KEY=$(openssl rand -hex 32); real=no; }
-          echo "::add-mask::$SIGN_KEY"; export SIGN_KEY
+          echo "::add-mask::$SIGN_KEY"; export SIGN_KEY; echo "SIGN_KEY=$SIGN_KEY" >> "$GITHUB_ENV"
           base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\).*/\1/p' app/Cargo.toml | head -1)
           python3 tool/release.py keys > /tmp/keys
           echo "::add-mask::$(sed -n 's/^NREMOTE_ACCESS=//p' /tmp/keys)"
@@ -142,7 +142,9 @@ jobs:
         run: |
           export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
           cargo test --release --locked
-          cargo ndk -t arm64-v8a -t x86_64 -P 30 -o ../app/src/main/jniLibs build --release --locked
+          cargo ndk -t arm64-v8a -P 30 -o ../app/src/main/jniLibs build --release --locked
+          grep -q 'noraz.ro/nremote/get.php' ../app/src/main/jniLibs/arm64-v8a/libnremote.so
+          ! grep -q 'localhost:8099' ../app/src/main/jniLibs/arm64-v8a/libnremote.so
           ls -l ../app/src/main/jniLibs/*
       - name: App
         working-directory: phone
@@ -154,9 +156,18 @@ jobs:
             $bt/apksigner sign --key "$RUNNER_TEMP/k/key.pk8" --cert "$RUNNER_TEMP/k/cert.pem" --out "$1" "$1.tmp"
             $bt/apksigner verify --print-certs "$1" | head -3; ls -l "$1"
           }
-          pack ../both.apk
-          # Phones don't need the part for the emulator.
-          rm -r app/src/main/jniLibs/x86_64; pack ../Nremote.apk
+          pack ../Nremote.apk
+          # For the emulator: the same program, and the two versions that come after it.
+          # They look for updates on this computer.
+          rm -r app/src/main/jniLibs/arm64-v8a
+          export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME} NREMOTE_SITE=http://localhost:8099/get.php
+          base=${NREMOTE_VERSION%.*}; b=$NREMOTE_BUILD
+          for i in 0 1 2; do
+            export NREMOTE_BUILD=$((b + i)) NREMOTE_VERSION=$base.$((b + i))
+            (cd core && cargo ndk -t x86_64 -P 30 -o ../app/src/main/jniLibs build --release --locked)
+            pack ../test$i.apk
+            python3 ../tool/release.py sign $NREMOTE_VERSION $NREMOTE_BUILD ../test$i.apk phone > ../test$i.json
+          done
           rm -r "$RUNNER_TEMP/k"
       - name: A PC to talk to
         working-directory: app
@@ -176,7 +187,7 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: python3 phone/check.py both.apk app/target/release/Nremote
+          script: python3 phone/check.py . app/target/release/Nremote
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -10,6 +10,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 class Tones(
@@ -42,7 +44,15 @@ val l: Tones @Composable get() = LocalTones.current
 fun Look(dark: Boolean, content: @Composable () -> Unit) {
     val x = if (dark) Dark else Light
     val m = if (dark) darkColorScheme() else lightColorScheme()
-    MaterialTheme(m.copy(
+    // Lines close together and letters as the font has them: large text sizes need the room.
+    val y = Typography()
+    val type = y.copy(
+        bodyLarge = y.bodyLarge.copy(letterSpacing = 0.sp, lineHeight = 1.3.em),
+        bodyMedium = y.bodyMedium.copy(letterSpacing = 0.sp, lineHeight = 1.3.em),
+        labelLarge = y.labelLarge.copy(letterSpacing = 0.sp, lineHeight = 1.3.em),
+        headlineSmall = y.headlineSmall.copy(lineHeight = 1.25.em),
+    )
+    MaterialTheme(typography = type, colorScheme = m.copy(
         primary = x.ac, onPrimary = x.on, background = x.bg, onBackground = x.tx, surface = x.sf, onSurface = x.tx,
         onSurfaceVariant = x.mu, outline = x.mu, outlineVariant = x.ln, error = x.dg, surfaceTint = x.sf,
         surfaceContainerHigh = x.sf, surfaceContainerLow = x.sf, surfaceContainerHighest = x.bg, surfaceContainer = x.sf,
@@ -62,6 +72,11 @@ object Icons {
     val add = lines("M12 5v14", "M5 12h14")
     val settings = lines("M4 7h9", "M18.5 7h1.5", "M4 17h1.5", "M11 17h9", "M13.5 7a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M5.5 17a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0")
     val back = lines("M20 12H5", "M11 5l-7 7 7 7")
+    val power = lines("M12 3v9", "M6.8 7a8 8 0 1 0 10.4 0", w = 2.1f)
+    val open = lines("M3 7a2 2 0 0 1 2 -2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2z", w = 2.1f)
+    val again = lines("M20 11a8 8 0 1 0 -2.3 6.3", "M20.5 5v6h-6")
+    val sun = lines("M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M12 3v1.5", "M12 19.5v1.5", "M3 12h1.5", "M19.5 12h1.5", "M5.6 5.6l1.1 1.1", "M17.3 17.3l1.1 1.1", "M18.4 5.6l-1.1 1.1", "M6.7 17.3l-1.1 1.1")
+    val moon = lines("M20 14.5A8.5 8.5 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z")
     val more = lines("M12 5v0.01", "M12 12v0.01", "M12 19v0.01", w = 3.6f)
     val close = lines("M6 6l12 12", "M18 6L6 18")
     val pc = lines("M4 4h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z", "M8 20h8")
@@ -88,6 +103,14 @@ object Icons {
 @Composable
 fun Sign(i: ImageVector, says: String?, tint: Color = l.tx, size: Dp? = null) =
     Icon(i, says, if (size != null) Modifier.size(size) else Modifier, tint)
+
+/** The one thing to do with a row: a round button with a sign on it. */
+@Composable
+fun Round(i: ImageVector, says: String, main: Boolean, onClick: () -> Unit) = androidx.compose.material3.OutlinedIconButton(
+    onClick, Modifier.size(48.dp),
+    colors = androidx.compose.material3.IconButtonDefaults.outlinedIconButtonColors(containerColor = if (main) l.sel else Color.Transparent, contentColor = if (main) l.ac else l.tx),
+    border = if (main) null else BorderStroke(1.dp, l.ln),
+) { Sign(i, says, if (main) l.ac else l.tx) }
 
 @Composable
 fun Tap(i: ImageVector, says: String, tint: Color = l.tx, onClick: () -> Unit) = IconButton(onClick, Modifier.size(48.dp)) { Sign(i, says, tint) }
