@@ -290,6 +290,11 @@ impl App {
                             asked = v.update_ask;
                         }
                     }
+                    // Still running, it would keep the installer from replacing the program.
+                    if ask && v.as_ref().is_ok_and(|v| v.update_state == "installing") {
+                        std::thread::sleep(Duration::from_millis(1200));
+                        std::process::exit(0);
+                    }
                     let mut s = silent.lock().unwrap();
                     *s = v.as_ref().err().map(|e| (s.as_ref().map_or_else(std::time::Instant::now, |s| s.0), format!("{e:#}")));
                     drop(s);

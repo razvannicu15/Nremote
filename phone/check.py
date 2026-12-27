@@ -287,14 +287,18 @@ try:
     pin(); until("open again", lambda: find("ASUS-RAZVAN")); 
     # Fingerprint off: no more questions. Both ways ask for it.
     tap("Înapoi", sec=5) if find("Înapoi") else None
-    # New versions: a question, then Android's own question the first time only.
+    # New versions: a question, and that is all.
     H = site(); v0 = installed()[0]
     tap("Setări"); tap("Caută o versiune nouă")
     until("asks about the new version", lambda: find("Versiune nouă") and find("Mai târziu"), 60); time.sleep(1); shot("versiune-noua")
     tap("Mai târziu"); time.sleep(1); shot("setari-versiune-noua"); tap("Instalează")
     shell(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow"); tap("Actualizează")
-    until("Android asks once", lambda: find("Update"), 40); shot("android-intreaba"); tap("Update")
-    until("installed, by Nremote", lambda: installed() == (v0 + 1, PKG), 60)
+    # Some versions of Android ask once themselves.
+    def done():
+        for v in find("Update"):
+            shell(f"input tap {v[1]} {v[2]}")
+        return installed() == (v0 + 1, PKG)
+    until("installed, by Nremote", done, 90)
     H.version = 2; time.sleep(2)
     # "Later" holds for a day, whatever the version.
     shell(f"am start -W -n {PKG}/.MainActivity"); pin()

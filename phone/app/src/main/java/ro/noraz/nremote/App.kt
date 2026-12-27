@@ -111,7 +111,7 @@ private fun NewVersion() {
                     when (Updates.at) {
                         Updates.At.Failed -> t("Nu a mers. Încerci din nou?", "It didn't work. Try again?")
                         Updates.At.Downloading -> t("Se descarcă...", "Downloading...") + " ${Updates.pct}%"
-                        Updates.At.Installing -> t("Se instalează...", "Installing...")
+                        Updates.At.Installing -> t("Se instalează. Aplicația se închide singură, apoi o redeschizi.", "Installing. The app closes by itself, then open it again.")
                         else -> t("Actualizezi Nremote la ${Updates.version}?", "Update Nremote to ${Updates.version}?")
                     }, fontSize = 15.sp,
                 )
