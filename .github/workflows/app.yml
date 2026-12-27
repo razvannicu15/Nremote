@@ -116,6 +116,7 @@ jobs:
           workspaces: |
             app
             phone/core
+          cache-on-failure: true
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk

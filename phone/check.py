@@ -88,7 +88,8 @@ def pc(name, port):
 
 def pin():
     """Android's own sheet: the fingerprint, or the PIN of the phone."""
-    until("the phone asks for its PIN", lambda: "BiometricPrompt" in shell("dumpsys window windows") or find("PIN", part=True), 30)
+    until("the phone asks for its PIN", lambda: find("PIN", part=True) and not find("Set a screen", part=True), 30)
+    shot("android-cere")
     time.sleep(1.5)
     shell("input text 1234")
     shell("input keyevent 66")
@@ -185,7 +186,7 @@ try:
     print("OK  folder with diacritics")
     shell("input keyevent 224"); shell("wm dismiss-keyguard"); time.sleep(1); shell("input text 1234"); shell("input keyevent 66"); time.sleep(1.5)
     shell(f"am start -W -n {PKG}/.MainActivity"); time.sleep(2)
-    if "BiometricPrompt" in shell("dumpsys window windows"):
+    if find("PIN", part=True):
         pin()
     until("back in the files", lambda: find("Fișiere") or find("AIO-GARAJ"))
     if not find("Copiază"):

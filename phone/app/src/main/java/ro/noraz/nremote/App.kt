@@ -122,6 +122,7 @@ private fun Door(act: MainActivity) = Center {
                 contentAlignment = Alignment.Center,
             ) { Sign(Icons.finger, null, l.ac) }
             Text(t("Atinge ca să deblochezi", "Touch to unlock"), color = l.mu)
+            if (Model.trouble.isNotEmpty()) Text(Model.trouble, color = l.dg, fontSize = 15.sp, textAlign = TextAlign.Center)
         }
     }
 }

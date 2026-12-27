@@ -9,6 +9,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -22,6 +23,7 @@ import javax.crypto.Cipher
 class MainActivity : ComponentActivity() {
     private lateinit var vault: Vault
     private var asking = false
+    private var fresh = false
     private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(state: Bundle?) {
@@ -47,11 +49,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        fresh = true
         Model.shown()
     }
 
-    override fun onResume() {
-        super.onResume()
+    /** Asks by itself once at each opening; earlier than this Android takes the question back. */
+    override fun onWindowFocusChanged(has: Boolean) {
+        super.onWindowFocusChanged(has)
+        if (!has || !fresh) return
+        fresh = false
         if (Model.phase == Model.Phase.Locked || Model.phase == Model.Phase.NoLock) unlock()
     }
 
@@ -83,6 +89,7 @@ class MainActivity : ComponentActivity() {
 
     private fun approve(door: Cipher, then: (Cipher) -> Unit) {
         asking = true
+        Model.trouble = ""
         BiometricPrompt.Builder(this)
             .setTitle("Nremote")
             .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
@@ -98,7 +105,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                override fun onAuthenticationError(code: Int, text: CharSequence) { asking = false }
+                override fun onAuthenticationError(code: Int, text: CharSequence) {
+                    asking = false
+                    Log.i("Nremote", "unlock: $code $text")
+                    // 5 and 10: taken back, by Android or by the user.
+                    Model.trouble = if (code == 5 || code == 10) "" else text.toString()
+                }
             })
     }
 
