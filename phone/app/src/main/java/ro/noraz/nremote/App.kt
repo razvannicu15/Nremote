@@ -35,6 +35,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -171,7 +173,7 @@ private fun First() = Center {
             )
         }
     }
-    Text(t("Pe un PC: Adaugă PC, apoi scrie codul.\nȚine aplicația deschisă până apare lista.", "On a PC: Add PC, then type the code.\nKeep the app open until the list appears."), color = l.mu, textAlign = TextAlign.Center)
+    Text(t("Scrie-l pe un PC, la Adaugă PC.\nLasă aplicația deschisă până atunci.", "Type it on a PC, under Add PC.\nLeave the app open until then."), color = l.mu, textAlign = TextAlign.Center, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
     TextButton({ Model.screen = Model.Screen.Settings }) { Text(t("Setări", "Settings"), color = l.ac) }
 }
 

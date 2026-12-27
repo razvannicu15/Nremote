@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -230,7 +231,7 @@ private fun Panel(n: Int, act: MainActivity, back: (() -> Unit)?, modifier: Modi
 private fun Say(text: String, button: String, onClick: () -> Unit) = Column(
     Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
-    Text(text, color = l.mu, fontSize = 15.sp, textAlign = TextAlign.Center)
+    Text(text, color = l.mu, fontSize = 15.sp, textAlign = TextAlign.Center, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
     Press(button, onClick = onClick)
 }
 

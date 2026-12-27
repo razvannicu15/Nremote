@@ -102,7 +102,8 @@ public static string Seen(int ms) {
     }, System.IntPtr.Zero);
     System.Threading.Thread.Sleep(2);
   }
-  var r = ""; foreach (var e in found) r += e.Key + " x" + e.Value + "; ";
+  // Two looks are some 4 ms: over before the screen is drawn again.
+  var r = ""; foreach (var e in found) if (e.Value > 2) r += e.Key + " x" + e.Value + "; ";
   return r == "" ? "nothing in " + looks + " looks" : "SEEN " + r + "of " + looks;
 }
 '@

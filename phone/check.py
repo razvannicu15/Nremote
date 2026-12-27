@@ -173,6 +173,8 @@ try:
     until("the virtual phone has settled", lambda: not find("isn't responding", part=True) or (tap("Wait", sec=5) and False), 120)
     print(adb("install", "-r", apk, timeout=300))
     shell("settings put system screen_off_timeout 1800000; settings put global device_name 'Telefonul meu'")
+    # A short list, so nothing has to be scrolled.
+    shell("cd /sdcard && rmdir Alarms Audiobooks Documents Movies Music Notifications Podcasts Recordings Ringtones")
     adb("push", "/tmp/IMG_2041.jpg", "/sdcard/Download/IMG_2041.jpg")
 
     # As on the user's phone: narrower, and with larger text.
