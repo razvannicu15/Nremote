@@ -245,5 +245,5 @@ jobs:
           curl -fsS -A Nremote -H "X-Nremote: $ACCESS" "$U/get.php?f=apk" -o live.apk; cmp live.apk Nremote.apk
           echo "OK  update on noraz.ro"
           code() { curl -s -A Mozilla/5.0 -o /dev/null -w '%{http_code}' "$1"; }
-          for f in "get.php?f=version" "get.php?f=apk" private/config.php private/phone.json private/version.json private/$(ls out/private | grep bin); do c=$(code "$U/$f"); echo "$c $f"; [ "$c" != 200 ]; done
+          for f in "get.php?f=version" "get.php?f=apk" private/config.php private/phone.json private/version.json $(cd out; ls private/*.bin); do c=$(code "$U/$f"); echo "$c $f"; [ "$c" != 200 ]; done
           curl -s -A Mozilla/5.0 "$U/" | grep -q 'name="pin"' && echo "OK  PIN page"
