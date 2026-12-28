@@ -1,6 +1,7 @@
 package ro.noraz.nremote
 
 import android.app.Activity
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,11 +94,12 @@ fun DeskScreen(act: Activity) {
         if (!on) Desktop.letGo()
         val v = Desktop.view ?: return
         v.requestFocus()
+        act.getSystemService(InputMethodManager::class.java).restartInput(v)
         WindowCompat.getInsetsController(act.window, v).run { if (on) show(WindowInsetsCompat.Type.ime()) else hide(WindowInsetsCompat.Type.ime()) }
     }
     // Closed from the keyboard itself: our row goes with it.
     var up by remember { mutableStateOf(false) }
-    LaunchedEffect(ime > 0) { if (ime > 0) { up = true; Desktop.keys = true } else if (up) { up = false; Desktop.keys = false; Desktop.letGo() } }
+    LaunchedEffect(ime > 0) { if (ime > 0) up = true else if (up) { up = false; Desktop.keys = false; Desktop.letGo() } }
 
     BackHandler {
         when {

@@ -366,9 +366,11 @@ class DeskView(context: Context, private val touched: () -> Unit) : FrameLayout(
         return true
     }
 
-    override fun onCheckIsTextEditor() = true
+    /** Only while it's asked for: otherwise some tablets put their keyboard up by themselves. */
+    override fun onCheckIsTextEditor() = Desktop.keys
 
-    override fun onCreateInputConnection(a: EditorInfo): InputConnection {
+    override fun onCreateInputConnection(a: EditorInfo): InputConnection? {
+        if (!Desktop.keys) return null
         // Letters as they are typed, nothing guessed or corrected.
         a.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         a.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_ACTION_NONE

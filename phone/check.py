@@ -74,6 +74,15 @@ def tap(t, i=0, sec=30, part=False):
     time.sleep(0.8)
 
 
+def bar():
+    """The desktop's bar, opened; it closes by itself at first."""
+    def f():
+        for v in find("Bara") + find("Bar"):
+            shell(f"input tap {v[1]} {v[2]}"); time.sleep(.8)
+        return find("Închide") or find("Close")
+    until("the bar is open", f, 20)
+
+
 def whole(*names):
     """Names and labels on one line, at this phone's text size."""
     v = screen()
@@ -173,7 +182,7 @@ def android10():
     shell("input text 'echo%szece>/tmp/desk10'"); shell("input keyevent 66")
     until("typed on the PC", lambda: open("/tmp/desk10").read() == "zece\n", 15)
     time.sleep(1); tap("Keyboard"); time.sleep(2.5); shot("desktop-tastatura"); tap("Ctrl"); tap("Ctrl"); tap("Ctrl"); tap("Keyboard"); time.sleep(1)
-    tap("Bar") if find("Bar") else None
+    bar()
     shot("bara"); tap("Files"); until("asks for access to files", lambda: find("Allow")); tap("Allow"); time.sleep(1.5); shot("permisiune")
     tap("Allow", sec=10); until("the tablet's folders", lambda: find("Download"))
     tap("/"); tap("tmp"); tap("10nremote"); tap("Download"); tap("Select doc.txt"); tap("Copy")
@@ -293,7 +302,7 @@ try:
     tap("Conectare ASUS-RAZVAN")
     until("the desktop opens, with a word about its use", lambda: find("Cum se folosește"), 60); time.sleep(1.5); shot("desktop-ajutor")
     tap("OK"); time.sleep(1); shot("desktop")
-    tap("Bara") if find("Bara") else None
+    bar()
     until("the bar has both screens", lambda: find("Ecranul 1") and find("Toate ecranele"))
     w, h = 1080, 2340
     k = w / 1920; top = (h - 1080 * k) / 2
@@ -309,12 +318,12 @@ try:
     tap("Sus"); shell("input keyevent 66"); until("special keys work", lambda: open("/tmp/desk1").read() == "salut\n", 15)
     tap("Shift"); tap("Shift"); time.sleep(.5); shot("desktop-shift"); tap("Shift")
     tap("Tastatură"); time.sleep(1.5)
-    tap("Bara"); tap("Toate ecranele"); time.sleep(3); shot("desktop-toate"); tap("Bara") if find("Bara") else None
+    bar(); tap("Toate ecranele"); time.sleep(3); shot("desktop-toate"); bar()
     tap("Meniu"); time.sleep(1); shot("desktop-meniu"); tap("Imagine clară")
-    tap("Bara") if find("Bara") else None
-    tap("Ecranul 1"); time.sleep(2); tap("Bara") if find("Bara") else None
+    bar()
+    tap("Ecranul 1"); time.sleep(2); bar()
     tap("Mouse"); time.sleep(1); shell("input swipe 500 1700 700 1500 300"); time.sleep(1); shot("desktop-mouse")
-    tap("Bara") if find("Bara") else None
+    bar()
     tap("Mouse")
     # A tablet on its side, then a phone that is unfolded, then folded again.
     shell("wm size 2560x1600; wm density 320; settings put system font_scale 1.0"); time.sleep(5); shot("tableta")
@@ -324,7 +333,7 @@ try:
     os.remove("/tmp/desk1"); shell(f"input tap {at(600, 500)}"); time.sleep(.6); shell("input text 'echo%siar>/tmp/desk1'"); shell("input keyevent 66")
     until("still the same desktop when unfolded", lambda: open("/tmp/desk1").read() == "iar\n", 15)
     shell("input swipe 500 1100 1500 1100 600"); time.sleep(1); shot("fold-selectat")
-    tap("Bara") if find("Bara") else None
+    bar()
     tap("Închide"); until("back in the list", lambda: find("ASUS-RAZVAN")); time.sleep(1); shot("fold-lista")
     shell("wm size 1080x2340; wm density 480; settings put system font_scale 1.3"); time.sleep(4)
 
