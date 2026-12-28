@@ -1,0 +1,113 @@
+# The window over another PC's desktop: the engine's own Dart code with Nremote's bar.
+# Only that part is built here; what carries the desktop stays as its makers released it.
+name: desktop
+on:
+  workflow_call:
+env:
+  # RustDesk 1.5.0
+  ENGINE_COMMIT: fada664df7a294d1d1a9ca3e7cd3637069122f17
+  FLUTTER: 3.24.5
+jobs:
+  bridge:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - id: have
+        uses: actions/cache@v4
+        with:
+          path: bridge
+          key: bridge-${{ env.ENGINE_COMMIT }}-1
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: rustdesk/rustdesk
+          ref: ${{ env.ENGINE_COMMIT }}
+          submodules: recursive
+          path: rd
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.75"
+          components: rustfmt
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.22.3
+      - if: steps.have.outputs.cache-hit != 'true'
+        working-directory: rd
+        run: |
+          sudo apt-get update -y -q
+          sudo apt-get install -y -q clang cmake libclang-dev libgtk-3-dev llvm-dev nasm ninja-build pkg-config
+          cargo install cargo-expand --version 1.0.95 --locked
+          cargo install flutter_rust_bridge_codegen --version 1.80.1 --features uuid --locked
+          sed -i -e 's/extended_text: 14.0.0/extended_text: 13.0.0/g' flutter/pubspec.yaml
+          (cd flutter && flutter pub get)
+          ~/.cargo/bin/flutter_rust_bridge_codegen --rust-input ./src/flutter_ffi.rs --dart-output ./flutter/lib/generated_bridge.dart --c-output ./flutter/macos/Runner/bridge_generated.h
+          mkdir -p ../bridge && cp flutter/lib/generated_bridge*.dart ../bridge/ && ls -l ../bridge
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridge
+          path: bridge
+          retention-days: 3
+  window:
+    needs: bridge
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - id: have
+        uses: actions/cache@v4
+        with:
+          path: out
+          key: window-${{ env.ENGINE_COMMIT }}-${{ hashFiles('desktop/**', '.github/workflows/desktop.yml') }}
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: rustdesk/rustdesk
+          ref: ${{ env.ENGINE_COMMIT }}
+          path: rd
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: bridge
+          path: rd/flutter/lib
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER }}
+          architecture: x64
+          cache: true
+      - name: The engine's own Flutter
+        if: steps.have.outputs.cache-hit != 'true'
+        run: |
+          flutter precache --windows
+          $f = Split-Path (Split-Path (Get-Command flutter).Source)
+          curl.exe -fsSL --retry 5 -o e.zip https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip
+          "engine: $((Get-FileHash e.zip).Hash)"
+          Expand-Archive e.zip e; Copy-Item e\* "$f\bin\cache\artifacts\engine\windows-x64-release\" -Recurse -Force
+          Copy-Item rd\.github\patches\flutter_3.24.4_dropdown_menu_enableFilter.diff $f
+          Push-Location $f; git apply flutter_3.24.4_dropdown_menu_enableFilter.diff; if ($LASTEXITCODE) { throw 'patch' }; Pop-Location
+      - name: Build
+        if: steps.have.outputs.cache-hit != 'true'
+        run: |
+          python desktop\apply.py rd; if ($LASTEXITCODE) { throw 'apply' }
+          cd rd\flutter
+          flutter pub get; if ($LASTEXITCODE) { throw 'packages' }
+          flutter analyze --no-fatal-infos --no-fatal-warnings lib/desktop/widgets/nremote_bar.dart lib/desktop/pages/remote_page.dart lib/desktop/pages/remote_tab_page.dart
+          if ($LASTEXITCODE) { throw 'analyze' }
+          flutter assemble --no-version-check --output=build\nremote -dTargetPlatform=windows-x64 -dBuildMode=release -dTargetFile=lib\main.dart -dTreeShakeIcons=true -dTrackWidgetCreation=false -dDartObfuscation=false release_bundle_windows-x64_assets
+          if ($LASTEXITCODE) { throw 'assemble' }
+          Get-ChildItem build\nremote -Recurse -Depth 1 | Format-Table FullName, Length
+          New-Item -ItemType Directory ..\..\out | Out-Null
+          Copy-Item build\nremote\windows\app.so ..\..\out\
+          Copy-Item build\nremote\flutter_assets ..\..\out\flutter_assets -Recurse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: out
+          retention-days: 3

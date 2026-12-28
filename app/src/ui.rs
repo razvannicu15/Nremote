@@ -913,7 +913,11 @@ impl App {
 
 fn open(id: String, name: String) -> Result<()> {
     let o: Opened = call(Op::Open { id: id.clone() })?;
-    os::prepare_engine_viewer();
+    let p = Prefs::load();
+    os::prepare_engine_viewer(p.en, p.dark);
+    // On a locked PC all screens at once: the password may be asked on any of them.
+    let about = serde_json::json!({ "id": id, "name": name, "exe": std::env::current_exe()?, "en": p.en, "dark": p.dark, "all": o.locked });
+    os::describe_desktop(o.port, &about)?;
     std::process::Command::new(os::engine()).args(["--connect", &format!("127.0.0.1:{}", o.port), "--password", &o.password]).spawn()?;
     // Lives as long as the desktop window, even if this one is closed.
     std::process::Command::new(std::env::current_exe()?).args(["session", &o.port.to_string(), &id, &name]).spawn()?;

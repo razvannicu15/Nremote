@@ -3,7 +3,7 @@ on:
   push:
     # "phone" builds and checks everything, but nothing reaches the PCs from there.
     branches: [main, phone]
-    paths: [app/**, phone/**, site/**, tool/**, .github/workflows/app.yml]
+    paths: [app/**, desktop/**, phone/**, site/**, tool/**, .github/workflows/app.yml, .github/workflows/desktop.yml]
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,7 +13,10 @@ concurrency:
 env:
   ENGINE_VERSION: 1.5.0
 jobs:
+  desktop:
+    uses: ./.github/workflows/desktop.yml
   windows:
+    needs: desktop
     runs-on: windows-latest
     timeout-minutes: 60
     outputs:
@@ -51,6 +54,10 @@ jobs:
           if (-not $env:PIN) { 'SITE_PIN is empty or has another name' }
           $have.GetEnumerator() | % { "secret $($_.Key): $($_.Value)" }
           "publish=$(if ($have.Values -contains $false) { 'no' } else { 'yes' })" >> $env:GITHUB_OUTPUT
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop
+          path: app/installer/desktop
       - run: cargo test --release --locked
       - run: cargo build --release --locked
       - name: Installer

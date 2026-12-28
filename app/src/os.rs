@@ -94,15 +94,41 @@ pub fn show_window(title: &str) -> bool {
 
 /// This user's settings of the engine: every PC in its own window, and no offers
 /// to update it (Nremote brings the version that was tested).
-pub fn prepare_engine_viewer() {
+/// Also in Nremote's language and colours, and the whole desktop fits the window.
+pub fn prepare_engine_viewer(en: bool, dark: bool) {
     let Some(d) = std::env::var_os("APPDATA") else { return };
-    let f = PathBuf::from(d).join("RustDesk").join("config").join("RustDesk_local.toml");
-    let old = std::fs::read_to_string(&f).unwrap_or_default();
-    let new = with_options(&old, &[("enable-open-new-connections-in-tabs", "N"), ("enable-check-update", "N")]);
-    if new != old {
-        let _ = std::fs::create_dir_all(f.parent().unwrap());
-        let _ = std::fs::write(f, new);
-    }
+    let d = PathBuf::from(d).join("RustDesk").join("config");
+    let set = |name: &str, opts: &[(&str, &str)]| {
+        let f = d.join(name);
+        let old = std::fs::read_to_string(&f).unwrap_or_default();
+        let new = with_options(&old, opts);
+        if new != old {
+            let _ = std::fs::create_dir_all(&d);
+            let _ = std::fs::write(f, new);
+        }
+    };
+    set("RustDesk_local.toml", &[
+        ("enable-open-new-connections-in-tabs", "N"),
+        ("enable-check-update", "N"),
+        ("lang", if en { "en" } else { "ro" }),
+        ("theme", if dark { "dark" } else { "light" }),
+    ]);
+    set("RustDesk_default.toml", &[("view_style", "adaptive")]);
+}
+
+/// Tells the desktop window whose desktop it shows (desktop/nremote_bar.dart reads it).
+pub fn describe_desktop(port: u16, about: &serde_json::Value) -> Result<()> {
+    let d = std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("Nremote").join("desktop");
+    std::fs::create_dir_all(&d)?;
+    Ok(std::fs::write(d.join(format!("{port}.json")), about.to_string())?)
+}
+
+/// The sign-in screen is up: this PC waits for a password, on any of its screens.
+pub fn locked() -> bool {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    let mut s = System::new();
+    s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    s.processes().values().any(|p| p.name().eq_ignore_ascii_case("LogonUI.exe"))
 }
 
 /// Sets keys in the [options] table of a TOML text, leaving the rest alone.

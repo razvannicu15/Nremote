@@ -73,6 +73,8 @@ pub struct View {
 pub struct Opened {
     pub port: u16,
     pub password: String,
+    #[serde(default)]
+    pub locked: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -271,6 +273,11 @@ impl Node {
                 let s: Status = recv(&mut rx).await?;
                 self.said.lock().unwrap().insert(id, s);
                 send(&mut tx, &true).await
+            }
+            b'L' => {
+                let _: () = recv(&mut rx).await?;
+                let l = tokio::task::spawn_blocking(os::locked).await?;
+                send(&mut tx, &l).await
             }
             // How the PCs that are silent now said goodbye.
             b'K' => {
@@ -603,8 +610,10 @@ impl Node {
         let id: EndpointId = id.parse()?;
         let c = self.link(&id).context("offline")?;
         let password: String = ask(&c, b'P', &()).await?;
+        // PCs before 0.3.30 don't answer this.
+        let locked = ask(&c, b'L', &()).await.unwrap_or(false);
         if let Some(p) = self.doors.lock().unwrap().get(&id) {
-            return Ok(Opened { port: *p, password });
+            return Ok(Opened { port: *p, password, locked });
         }
         let want = self.edit(|s| s.port(&id))?;
         let l = match TcpListener::bind(("127.0.0.1", want)).await {
@@ -639,7 +648,7 @@ impl Node {
             }
             n.doors.lock().unwrap().remove(&id);
         });
-        Ok(Opened { port, password })
+        Ok(Opened { port, password, locked })
     }
 
     /// A way to the other PC's desktop. The engine there speaks first, so its first

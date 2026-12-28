@@ -25,6 +25,11 @@ mod os {
         eprintln!("{s}");
     }
 
+    /// Never asked: nobody goes into a phone.
+    pub fn locked() -> bool {
+        false
+    }
+
     /// Only laptops have one.
     pub fn lid(_: bool, _: Option<u32>) -> Option<u32> {
         None

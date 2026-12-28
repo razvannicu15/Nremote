@@ -63,6 +63,11 @@ try {
   # From the second PC to the desktop of the first, through the link.
   $id = (& $b).peers[0].id
   $o = Ctl $two 47900 @{op = 'open'; id = $id}
+  $look = @{id = $id; name = 'Laptop ASUS'; exe = $exe; en = $false; dark = $false; all = $false}
+  $about = "$env:LOCALAPPDATA\Nremote\desktop\$($o.port).json"; New-Item -ItemType Directory -Force (Split-Path $about) | Out-Null
+  $look | ConvertTo-Json | Set-Content $about
+  "locked: $($o.locked)"
+  if ((Get-FileHash "$env:ProgramFiles\RustDesk\data\app.so").Hash -ne (Get-FileHash installer\desktop\app.so).Hash) { throw 'our desktop window is not in place' }
   Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--connect 127.0.0.1:$($o.port) --password $($o.password)"
   Start-Process $exe "session $($o.port) $id `"Laptop ASUS`""
   Start-Sleep 20; Shot 'desktop'
@@ -110,10 +115,22 @@ public static string Seen(int ms) {
   $desk = [N.W]::FindWindowW([NullString]::Value, 'Laptop ASUS - Nremote')
   # A key press lets a background program change the front window.
   [N.W]::keybd_event(0x12, 0, 0, 0); $null = [N.W]::SetForegroundWindow($desk); [N.W]::keybd_event(0x12, 0, 2, 0); Start-Sleep 2; Shot 'desktop'
-  $btn = [N.W]::FindWindowW('NremoteFiles', [NullString]::Value)
-  if ($btn -eq [IntPtr]::Zero -or -not [N.W]::IsWindowVisible($btn)) { throw 'no Files button on the desktop window' }
-  $null = [N.W]::SendMessageW($btn, 0x202, 0, 0)
-  $null = Until 'the button opens the files of that PC' 20 { (Get-Process Nremote).MainWindowTitle -match '^Laptop ASUS - Fi' }
+  # The bar: over the desktop near its top edge, in the middle.
+  Add-Type -Name M -Namespace N -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out R r);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, System.IntPtr e);
+public static void To(int x, int y) { SetCursorPos(x - 3, y); System.Threading.Thread.Sleep(120); SetCursorPos(x, y); System.Threading.Thread.Sleep(500); }
+public static void Click() { mouse_event(2, 0, 0, 0, System.IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, System.IntPtr.Zero); System.Threading.Thread.Sleep(900); }
+'@
+  $r = New-Object 'N.M+R'; $null = [N.M]::GetWindowRect($desk, [ref]$r); "desktop window: $($r.l),$($r.t) - $($r.r),$($r.b)"
+  $mid = [int](($r.l + $r.r) / 2); $y = $r.t + 57
+  Shot 'bar-grip'; [N.M]::To($mid, $r.t + 36); Start-Sleep 1; Shot 'bar'
+  # With one screen: fit, full, files, menu, close.
+  [N.M]::To($mid + 37, $y); [N.M]::Click(); Shot 'bar-menu'; [N.M]::Click()
+  [N.M]::To($mid - 5, $y); [N.M]::Click()
+  $null = Until 'the bar opens the files of that PC' 20 { (Get-Process Nremote).MainWindowTitle -match '^Laptop ASUS - Fi' }
   Start-Sleep 5; Shot 'session-files'
   Get-Process Nremote | Where-Object MainWindowTitle -match '^Laptop ASUS - Fi' | Stop-Process
   # The engine's own transfer, as from its menu.

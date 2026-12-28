@@ -24,6 +24,8 @@ RestartApplications=no
 
 [Files]
 Source: "Nremote.exe"; DestDir: "{app}"; Flags: ignoreversion
+; The window over the other desktop, in Nremote's look.
+Source: "desktop\*"; DestDir: "{app}\desktop"; Flags: ignoreversion recursesubdirs
 Source: "{#Engine}"; DestDir: "{tmp}"; DestName: "engine.exe"; Flags: deleteafterinstall
 
 [Registry]
@@ -91,6 +93,10 @@ begin
   if CurStep <> ssPostInstall then
     Exit;
   InstallEngine;
+  { Our bar and look over the engine's. Its windows hold the old files; what serves this PC runs on. }
+  Exec('taskkill', '/F /IM rustdesk.exe /FI "SESSION ne 0"', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Exec('robocopy', '"' + ExpandConstant('{app}\desktop') + '" "' + ExpandConstant('{commonpf64}\RustDesk\data') + '" /E /R:15 /W:1', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Log('desktop look: ' + IntToStr(R));
   { Only Nremote shows up in Windows. }
   DeleteFile(ExpandConstant('{commondesktop}\RustDesk.lnk'));
   DeleteFile(ExpandConstant('{commonstartup}\RustDesk Tray.lnk'));
