@@ -3,7 +3,7 @@ import hashlib, json, os, re, subprocess, sys, time
 
 BUILDS, exe = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 apk = f"{BUILDS}/test0.apk"
-SHOTS = os.path.join(os.path.dirname(__file__), "shots")
+SHOTS = os.path.join(os.path.dirname(__file__), "shots", "android10" if os.environ.get("OLD") else "")
 os.makedirs(SHOTS, exist_ok=True)
 PKG = "ro.noraz.nremote"
 n = 0
@@ -143,6 +143,50 @@ def engine():
     until("the engine answers", up, 60)
 
 
+def android10():
+    """On the oldest Android it runs on: another way to ask for the PIN and for the files."""
+    def pin10():
+        until("Android 10 asks for the PIN", lambda: find("PIN", part=True) and not find("ASUS-RAZVAN"), 30); time.sleep(1); shot("cere-pin")
+        shell("input text 1234"); shell("input keyevent 66"); time.sleep(2)
+    # What the first check left running.
+    for p in ("Nremote", "rustdesk", "xterm", "openbox", "Xvfb"):
+        sh("pkill", "-9", "-x", p)
+    sh("rm", "-rf", "/tmp/ASUS-RAZVAN", "/tmp/.X7-lock"); time.sleep(2)
+    a, _ = pc("ASUS-RAZVAN", 47900)
+    os.makedirs("/tmp/10nremote", exist_ok=True); open("/tmp/10nremote/doc.txt", "w").write("zece")
+    until("settled", lambda: shell("getprop sys.boot_completed") == "1")
+    print(adb("install", "-r", apk, timeout=300))
+    shell("settings put secure immersive_mode_confirmations confirmed")
+    shell("settings put global device_name 'Tableta mea'; settings put system screen_off_timeout 1800000; wm size 1920x1200; wm density 240"); time.sleep(3)
+    shell(f"am start -W -n {PKG}/.MainActivity")
+    until("asks for a screen lock first", lambda: find("Set a screen lock", part=True)); shot("fara-blocaj")
+    print(shell("locksettings set-pin 1234")); shell("input keyevent 3"); time.sleep(2)
+    shell(f"am start -W -n {PKG}/.MainActivity"); pin10()
+    v = until("shows its code", lambda: re.search(r"\b[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}\b", "\n".join(x[0] for x in screen()))); shot("cod")
+    until("a PC finds the tablet by its code", lambda: ctl(a, op="peek", code=v[0]), 90); ctl(a, op="add", code=v[0])
+    until("the PC is in the list, on", lambda: find("ASUS-RAZVAN") and find("On")); shot("lista")
+    engine()
+    tap("Connect ASUS-RAZVAN"); until("the desktop opens", lambda: find("How to use it"), 60); tap("OK"); time.sleep(3); shot("desktop")
+    k = 1; top = (1200 - 1080) / 2
+    until("the picture is there", lambda: bright(600, int(500 + top)), 30)
+    shell(f"input tap 600 {int(500 + top)}"); time.sleep(.8)
+    shell("input text 'echo\\ zece>/tmp/desk10'"); shell("input keyevent 66")
+    until("typed on the PC", lambda: open("/tmp/desk10").read() == "zece\n", 15)
+    time.sleep(1); tap("Keyboard"); time.sleep(2.5); shot("desktop-tastatura"); tap("Ctrl"); tap("Ctrl"); tap("Ctrl"); tap("Keyboard"); time.sleep(1)
+    tap("Bar") if find("Bar") else None
+    tap("Files"); until("asks for access to files", lambda: find("Allow")); tap("Allow"); time.sleep(1.5); shot("permisiune")
+    tap("Allow", sec=10); until("the tablet's folders", lambda: find("Download"))
+    tap("/"); tap("tmp"); tap("10nremote"); tap("Download"); tap("Select doc.txt"); tap("Copy")
+    until("copied to the tablet", lambda: shell("cat /sdcard/Download/doc.txt") == "zece"); time.sleep(1); shot("fisiere")
+    # Closed and opened again: the PIN each time, and not twice.
+    shell(f"am force-stop {PKG}"); shell(f"am start -W -n {PKG}/.MainActivity"); pin10()
+    until("the same tablet after the PIN", lambda: find("ASUS-RAZVAN") and find("On"))
+    crash = adb("logcat", "-d", "-b", "crash")
+    if PKG in crash:
+        raise SystemExit("FAILED: crash\n" + crash[-3000:])
+    print("OK  Android 10")
+
+
 def bright(x, y):
     """Something white at this point of the screen: the terminal."""
     raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True, timeout=60).stdout
@@ -180,6 +224,9 @@ def far_sha(path):
 
 
 try:
+    if os.environ.get("OLD"):
+        android10()
+        raise SystemExit
     a, pa = pc("ASUS-RAZVAN", 47900)
     b, pb = pc("PC DORMITOR", 47901)
     # Folders of "the PC", first in its list.
@@ -192,6 +239,8 @@ try:
     shell("settings put global hide_error_dialogs 1")
     until("the virtual phone has settled", lambda: not find("isn't responding", part=True) or (tap("Wait", sec=5) and False), 120)
     print(adb("install", "-r", apk, timeout=300))
+    # Android's own word about full screens, once per phone.
+    shell("settings put secure immersive_mode_confirmations confirmed")
     shell("settings put system screen_off_timeout 1800000; settings put global device_name 'Telefonul meu'")
     # A short list, so nothing has to be scrolled.
     shell("cd /sdcard && rmdir Alarms Audiobooks Documents Movies Music Notifications Podcasts Recordings Ringtones")
