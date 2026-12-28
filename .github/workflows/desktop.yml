@@ -91,7 +91,10 @@ jobs:
           "engine: $((Get-FileHash e.zip).Hash)"
           Expand-Archive e.zip e; Copy-Item e\* "$f\bin\cache\artifacts\engine\windows-x64-release\" -Recurse -Force
           Copy-Item rd\.github\patches\flutter_3.24.4_dropdown_menu_enableFilter.diff $f
-          Push-Location $f; git apply flutter_3.24.4_dropdown_menu_enableFilter.diff; if ($LASTEXITCODE) { throw 'patch' }; Pop-Location
+          Push-Location $f; $d = 'flutter_3.24.4_dropdown_menu_enableFilter.diff'
+          # The saved copy of Flutter may have it already.
+          git apply --reverse --check $d 2>$null; if ($LASTEXITCODE) { git apply $d; if ($LASTEXITCODE) { throw 'patch' } }
+          $global:LASTEXITCODE = 0; Pop-Location
       - name: Build
         if: steps.have.outputs.cache-hit != 'true'
         run: |
