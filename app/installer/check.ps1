@@ -276,7 +276,7 @@ public static void Click() { mouse_event(2, 0, 0, 0, System.IntPtr.Zero); System
   $null = Ctl $main 47823 @{op = 'setpin'; pin = '271828'; new = ''}; $null = Ctl $main 47823 @{op = 'asks'; on = $false}
   'OK  guessing is stopped there, not here'
   # The engine's own windows stay away by themselves, without our icon's help.
-  Get-Process Nremote | Where-Object SessionId -ne 0 | Stop-Process -Force
+  Get-CimInstance Win32_Process -Filter "Name='Nremote.exe'" | Where-Object { $_.SessionId -ne 0 -and $_.CommandLine -notmatch ' node ' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
   Get-Process rustdesk | Where-Object SessionId -ne 0 | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 8
   $o = Ctl $two 47900 @{op = 'open'; id = $id}
   Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--connect 127.0.0.1:$($o.port) --password $($o.password)"
