@@ -36,6 +36,9 @@ pub enum Op {
     Stay { on: bool },
     Update,
     Later,
+    /// Others need a yes on this PC, or not.
+    Asks { on: bool },
+    Knock { id: String, yes: bool },
     /// The rest of the connection goes to that PC's files (files.rs).
     Files { id: String },
 }
@@ -98,6 +101,8 @@ async fn run(n: &Arc<Node>, op: Op) -> Result<Value> {
         Op::Stay { on } => json!(n.set_stay(on)?),
         Op::Update => json!(n.update_now()),
         Op::Later => json!(n.update_later()),
+        Op::Asks { on } => json!(n.set_asks(on)?),
+        Op::Knock { id, yes } => json!(n.answer_knock(id.parse()?, yes)),
         Op::Files { .. } => bail!("not here"),
     })
 }

@@ -54,6 +54,9 @@ pub struct State {
     /// Stays reachable while plugged in.
     #[serde(default)]
     pub stay: bool,
+    /// Others get in only after a yes on this PC.
+    #[serde(default)]
+    pub asks: bool,
     /// Lid setting to put back when `stay` is turned off.
     #[serde(default)]
     pub lid: Option<u32>,
@@ -95,6 +98,7 @@ impl State {
                 password: random_text(32),
                 engine: 0,
                 stay: false,
+                asks: false,
                 lid: None,
                 ports: BTreeMap::new(),
                 dir: PathBuf::new(),

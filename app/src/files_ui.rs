@@ -140,7 +140,9 @@ fn remembered() -> std::collections::BTreeMap<String, String> {
 fn plain(e: &str, en: bool) -> String {
     let t = |ro: &str, x: &str| if en { x.to_string() } else { ro.to_string() };
     let l = e.to_lowercase();
-    if l.contains("link lost") || l.contains("offline") || l.contains("service") {
+    if l == "refused" {
+        t("Pe celălalt PC nu s-a dat permisiunea.", "Access wasn't allowed on the other PC.")
+    } else if l.contains("link lost") || l.contains("offline") || l.contains("service") {
         t("Legătura cu celălalt PC s-a întrerupt. Verifică dacă e pornit și are ultima versiune Nremote.", "The link to the other PC broke. Check that it is on and has the latest Nremote.")
     } else if l.contains("os error 5)") || l.contains("os error 13)") {
         t("Windows nu dă acces aici.", "Windows doesn't allow access here.")

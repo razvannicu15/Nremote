@@ -24,6 +24,12 @@ use crate::{
 const BOLD: &str = "bold";
 /// Stands in place of a PC: the window only asks about a new version.
 pub const ASK: &str = "ask";
+/// The same with a PC that wants to get in; its id follows.
+pub const KNOCK: &str = "knock:";
+
+fn small(id: &str) -> bool {
+    id == ASK || id.starts_with(KNOCK)
+}
 
 #[derive(Clone, Copy)]
 pub struct Look {
@@ -96,6 +102,8 @@ struct App {
     only_files: Option<String>,
     /// Only the question about this new version.
     ask: Option<String>,
+    /// Only the question whether this PC may get in: (id, name, since when).
+    knock: Option<(String, String, std::time::Instant)>,
     /// The X hides the window near the clock.
     tray: bool,
     way: usize,
@@ -107,7 +115,7 @@ struct App {
     found: Option<String>,
     busy: bool,
     error: Option<&'static str>,
-    opening: Option<String>,
+    opening: Option<(String, std::time::Instant)>,
     removing: Option<PeerView>,
     /// Which PC gets a new name (no id: this one), and the name so far.
     renaming: Option<(String, String)>,
@@ -190,6 +198,9 @@ fn title(id: &str, name: &str, en: bool) -> String {
     if id == ASK {
         return if en { "Nremote - new version" } else { "Nremote - versiune nouă" }.into();
     }
+    if id.starts_with(KNOCK) {
+        return if en { format!("Nremote - {name} wants to connect") } else { format!("Nremote - {name} vrea să se conecteze") };
+    }
     format!("{name} - {}", if en { "Files" } else { "Fișiere" })
 }
 
@@ -201,7 +212,7 @@ fn window(demo: Option<String>, files: Option<(String, String)>, hidden: bool, w
         viewport: ViewportBuilder::default().with_title(&title).with_inner_size([1100.0, 700.0]).with_min_inner_size([520.0, 420.0]).with_icon(icon).with_visible(!hidden),
         ..Default::default()
     };
-    if files.as_ref().is_some_and(|f| f.0 == ASK) || demo.as_ref().is_some_and(|d| d.contains(ASK)) {
+    if files.as_ref().is_some_and(|f| small(&f.0)) || demo.as_ref().is_some_and(|d| d.contains(ASK) || d.contains("knock")) {
         o.viewport = o.viewport.with_inner_size([400.0, 158.0]).with_min_inner_size([400.0, 158.0]).with_resizable(false).with_maximize_button(false).with_minimize_button(false).with_always_on_top();
         o.centered = true;
     }
@@ -229,7 +240,7 @@ impl App {
         fonts(&cc.egui_ctx);
         let view = Arc::new(Mutex::new(None));
         let (tx, rx) = mpsc::channel();
-        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), only_files: None, ask: None, tray: false, way, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, renaming: None, files: vec![], remove_width: 80.0, current: String::new(), closing: false, tx, rx };
+        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), only_files: None, ask: None, knock: None, tray: false, way, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, renaming: None, files: vec![], remove_width: 80.0, current: String::new(), closing: false, tx, rx };
         if let Some(d) = demo {
             a.set_demo(&d);
             if d.contains("ask") {
@@ -238,6 +249,9 @@ impl App {
                     v.update_state = "ready".into();
                 }
             }
+            if d.contains("knock") {
+                a.knock = Some(("x".into(), "LIVING".into(), std::time::Instant::now()));
+            }
             if d.contains("files") {
                 a.show_files(&cc.egui_ctx, "x", "AIO garaj");
                 a.only_files = Some("AIO garaj".into());
@@ -245,6 +259,8 @@ impl App {
         } else {
             if let Some((_, version)) = files.as_ref().filter(|f| f.0 == ASK) {
                 a.ask = Some(version.clone());
+            } else if let Some((id, name)) = files.as_ref().filter(|f| f.0.starts_with(KNOCK)) {
+                a.knock = Some((id[KNOCK.len()..].into(), name.clone(), std::time::Instant::now()));
             } else if let Some((id, name)) = files {
                 // This PC's own name, for the left panel.
                 *view.lock().unwrap() = call(Op::View { quiet: false }).ok();
@@ -252,7 +268,7 @@ impl App {
                 a.only_files = Some(name);
             }
             #[cfg(windows)]
-            if a.only_files.is_none() && a.ask.is_none() {
+            if a.only_files.is_none() && a.ask.is_none() && a.knock.is_none() {
                 use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
                 if let Ok(RawWindowHandle::Win32(h)) = cc.window_handle().map(|h| h.as_raw()) {
                     crate::tray::start(h.hwnd.get(), hidden);
@@ -260,10 +276,10 @@ impl App {
                 }
             }
             let _ = hidden;
-            let ask = a.ask.is_some();
+            let ask = a.ask.is_some() || a.knock.is_some();
             let main = a.only_files.is_none() && !ask;
             #[cfg(windows)]
-            let mut asked = false;
+            let (mut asked, mut knocked) = (false, vec![]);
             let (ctx, silent) = (cc.egui_ctx.clone(), a.silent.clone());
             std::thread::spawn(move || {
                 loop {
@@ -288,6 +304,12 @@ impl App {
                                 }
                             }
                             asked = v.update_ask;
+                            for (id, name) in v.knocks.iter().filter(|k| !knocked.contains(*k)) {
+                                if let Ok(exe) = std::env::current_exe() {
+                                    let _ = std::process::Command::new(exe).args(["knock", id, name]).spawn();
+                                }
+                            }
+                            knocked = v.knocks.clone();
                         }
                     }
                     // Still running, it would keep the installer from replacing the program.
@@ -319,6 +341,8 @@ impl App {
             code_left: 23 * 3600,
             peers: if alone { vec![] } else { vec![p("AIO-GARAJ", Status::Sleep), p("LAPTOP-1", Status::On), p("LAPTOP-2", Status::Waking), p("LAPTOP-3", Status::Off), p("PC-SERVICIU", Status::On)] },
             stay: true,
+            asks: d.contains("door"),
+            knocks: vec![],
             version: crate::update::VERSION.into(),
             update: None,
             update_ask: false,
@@ -411,6 +435,47 @@ impl App {
         }
     }
 
+    /// The small window on a PC that asks first. Only a click on "Da" lets anyone in.
+    fn door(&mut self, ui: &mut Ui, l: &Look, id: &str, name: &str, since: std::time::Instant) {
+        const WAIT: u64 = 35;
+        let ctx = ui.ctx().clone();
+        let left = WAIT.saturating_sub(since.elapsed().as_secs());
+        ctx.request_repaint_after(Duration::from_millis(500));
+        // Answered elsewhere, or the other PC gave up.
+        let gone = !self.demo && since.elapsed() > Duration::from_secs(3) && self.view.lock().unwrap().as_ref().is_some_and(|v| !v.knocks.iter().any(|k| k.0 == id));
+        if gone {
+            return ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        let mut answer = (left == 0 || ctx.input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape))).then_some(false);
+        egui::CentralPanel::default().frame(Frame::new().fill(l.sf).inner_margin(Margin::same(24))).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let s = if self.prefs.en { format!("{name} wants to connect") } else { format!("{name} vrea să se conecteze") };
+            ui.add(egui::Label::new(RichText::new(s).font(bold(20.0)).color(l.tx)).truncate());
+            ui.add_space(8.0);
+            ui.label(RichText::new(self.t("Va vedea ecranul și fișierele acestui PC.", "It will see this PC's screen and files.")).font(text(15.0)).color(l.mu));
+            ui.with_layout(Layout::bottom_up(Align::Max), |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    // Not in the first moment: a click meant for something else could land here.
+                    let ready = since.elapsed() > Duration::from_millis(700);
+                    if button(ui, l, self.t("Da", "Yes"), Kind::Main, ready).clicked() {
+                        answer = Some(true);
+                    }
+                    if button(ui, l, &format!("{} ({left})", self.t("Nu", "No")), Kind::Plain, true).clicked() {
+                        answer = Some(false);
+                    }
+                });
+            });
+        });
+        if let (Some(yes), false) = (answer, self.closing) {
+            self.closing = true;
+            if !self.demo {
+                let _ = call::<serde_json::Value>(Op::Knock { id: id.into(), yes });
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
     fn results(&mut self) {
         while let Ok(d) = self.rx.try_recv() {
             self.busy = false;
@@ -428,7 +493,7 @@ impl App {
                 }
                 Done::Opened(r) => {
                     self.opening = None;
-                    self.error = r.err().map(|_| "open");
+                    self.error = r.err().map(|e| if format!("{e:#}").contains("refused") { "refused" } else { "open" });
                 }
             }
         }
@@ -621,6 +686,14 @@ impl App {
                     self.pc(ui, l, Some(p), &p.name, i + 1 == v.peers.len());
                 }
             });
+            if let Some(p) = self.opening.as_ref().filter(|o| o.1.elapsed() > Duration::from_secs(2)).and_then(|o| v.peers.iter().find(|p| p.id == o.0)) {
+                ui.add_space(14.0);
+                ui.label(RichText::new(format!("{} {}...", self.t("Se așteaptă răspuns de la", "Waiting for an answer from"), p.name)).font(text(14.5)).color(l.mu));
+            }
+            if self.error == Some("refused") {
+                ui.add_space(14.0);
+                ui.label(RichText::new(self.t("Nu ai primit permisiunea.", "You weren't allowed in.")).font(text(14.5)).color(l.dg));
+            }
             // Once the PC shows as gone, its row says it better.
             if self.error == Some("open") && v.peers.iter().any(|p| p.status == Status::On && !p.phone) {
                 ui.add_space(14.0);
@@ -665,9 +738,9 @@ impl App {
             let area = Rect::from_min_max(Pos2::new(x + 110.0, rect.top()), Pos2::new(rect.right() - 16.0, rect.bottom()));
             ui.scope_builder(egui::UiBuilder::new().max_rect(area).id_salt(&p.id).layout(Layout::right_to_left(Align::Center)), |ui| match p.status {
                 Status::On => {
-                    let busy = self.opening.as_deref() == Some(p.id.as_str());
+                    let busy = self.opening.as_ref().is_some_and(|o| o.0 == p.id);
                     if button(ui, l, self.t("Conectare", "Connect"), Kind::Main, !busy).clicked() {
-                        self.opening = Some(p.id.clone());
+                        self.opening = Some((p.id.clone(), std::time::Instant::now()));
                         self.error = None;
                         let (id, name) = (p.id.clone(), p.name.clone());
                         self.job(ui.ctx(), move || Done::Opened(open(id, name)));
@@ -797,6 +870,14 @@ impl App {
                             x.stay = !v.stay;
                         }
                         self.fire(Op::Stay { on: !v.stay });
+                    }
+                });
+                row(ui, l, false, self.t("Acces la acest PC", "Access to this PC"), |ui| {
+                    if let Some(i) = choice(ui, l, [self.t("Oricând", "Any time"), self.t("Cu permisiune", "With permission")], v.asks as usize) {
+                        if let Some(x) = self.view.lock().unwrap().as_mut() {
+                            x.asks = i == 1;
+                        }
+                        self.fire(Op::Asks { on: i == 1 });
                     }
                 });
                 row(ui, l, true, self.t("Versiune", "Version"), |ui| {
@@ -942,6 +1023,9 @@ impl eframe::App for App {
         vis.selection.stroke = Stroke::new(1.5, l.ac);
         vis.widgets.inactive.bg_stroke = Stroke::new(1.0, l.mu);
         ctx.set_visuals(vis);
+        if let Some((id, name, since)) = self.knock.clone() {
+            return self.door(ui, &l, &id, &name, since);
+        }
         if let Some(version) = self.ask.clone() {
             return self.question(ui, &l, &version);
         }

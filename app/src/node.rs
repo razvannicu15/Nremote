@@ -55,6 +55,11 @@ pub struct View {
     pub code_left: u64,
     pub peers: Vec<PeerView>,
     pub stay: bool,
+    #[serde(default)]
+    pub asks: bool,
+    /// Who stands at the door now: (id, name).
+    #[serde(default)]
+    pub knocks: Vec<(String, String)>,
     pub version: String,
     #[serde(default)]
     pub update: Option<String>,
@@ -107,6 +112,11 @@ pub struct Node {
     /// The user pressed the button: no waiting for a quiet moment.
     pub asked: AtomicBool,
     on_desktop: Mutex<Vec<EndpointId>>,
+    /// Who was let in, and until when a new connection needs no new yes.
+    let_in: Mutex<HashMap<EndpointId, u64>>,
+    /// Who was turned away: no new question for a while.
+    turned: Mutex<HashMap<EndpointId, Instant>>,
+    knocks: Mutex<Vec<EndpointId>>,
     update_state: Mutex<&'static str>,
     engine_port: u16,
 }
@@ -133,7 +143,8 @@ async fn recv<T: DeserializeOwned>(rx: &mut RecvStream) -> Result<T> {
 
 /// One question, one answer.
 async fn ask<Q: Serialize, A: DeserializeOwned>(c: &Connection, op: u8, q: &Q) -> Result<A> {
-    timeout(Duration::from_secs(15), async {
+    // For the password someone over there may have to say yes first.
+    timeout(Duration::from_secs(if op == b'P' { 50 } else { 15 }), async {
         let (mut tx, mut rx) = c.open_bi().await?;
         tx.write_all(&[op]).await?;
         send(&mut tx, q).await?;
@@ -163,6 +174,9 @@ impl Node {
             later: AtomicU64::new(0),
             asked: AtomicBool::new(false),
             on_desktop: Default::default(),
+            let_in: Default::default(),
+            turned: Default::default(),
+            knocks: Default::default(),
             update_state: Default::default(),
             engine_port,
         });
@@ -261,7 +275,8 @@ impl Node {
             }
             b'P' => {
                 let _: () = recv(&mut rx).await?;
-                let p = self.st.lock().unwrap().password.clone();
+                // Empty: the answer on this PC was no.
+                let p = if self.may_enter(id).await { self.st.lock().unwrap().password.clone() } else { String::new() };
                 send(&mut tx, &p).await
             }
             b'W' => {
@@ -287,6 +302,10 @@ impl Node {
             }
             // Only ever leads to the desktop engine of this PC.
             b'T' => {
+                // Never a question by itself: a window left open over there keeps trying.
+                if self.st.lock().unwrap().asks && !self.was_let_in(&id) {
+                    bail!("not let in");
+                }
                 let mut tcp = TcpStream::connect(("127.0.0.1", self.engine_port)).await?;
                 tcp.set_nodelay(true)?;
                 self.guests.fetch_add(1, Ordering::SeqCst);
@@ -298,17 +317,81 @@ impl Node {
                     d.remove(i);
                 }
                 drop(d);
+                self.still_in(id);
                 r.map(|_| ()).map_err(Into::into)
             }
             // Files of this PC. Counts as work: no sleep, no update meanwhile.
             b'F' => {
+                if !self.may_enter(id).await {
+                    tx.write_all(b"{\"err\":\"refused\"}\n").await?;
+                    tx.finish()?;
+                    let _ = timeout(Duration::from_secs(5), tx.stopped()).await;
+                    return Ok(());
+                }
                 self.guests.fetch_add(1, Ordering::SeqCst);
                 let r = crate::files::serve(tokio::io::BufReader::with_capacity(256 * 1024, rx), &mut tx).await;
                 self.guests.fetch_sub(1, Ordering::SeqCst);
+                self.still_in(id);
                 r
             }
             _ => bail!("unknown request"),
         }
+    }
+
+    /// On a PC that asks first: waits for the yes of whoever sits at it. Silence is a no.
+    async fn may_enter(&self, id: EndpointId) -> bool {
+        const WAIT: Duration = Duration::from_secs(40);
+        if !self.st.lock().unwrap().asks {
+            return true;
+        }
+        if self.was_let_in(&id) {
+            self.still_in(id);
+            return true;
+        }
+        if self.turned.lock().unwrap().get(&id).is_some_and(|t| t.elapsed() < Duration::from_secs(20)) {
+            return false;
+        }
+        let first = {
+            let mut k = self.knocks.lock().unwrap();
+            let first = !k.contains(&id);
+            if first {
+                k.push(id);
+            }
+            first
+        };
+        let t = Instant::now();
+        while t.elapsed() < WAIT && self.knocks.lock().unwrap().contains(&id) {
+            sleep(Duration::from_millis(200)).await;
+        }
+        if first && self.knocks.lock().unwrap().contains(&id) {
+            self.answer_knock(id, false);
+        }
+        self.was_let_in(&id)
+    }
+
+    fn was_let_in(&self, id: &EndpointId) -> bool {
+        self.on_desktop.lock().unwrap().contains(id) || self.let_in.lock().unwrap().get(id).is_some_and(|t| *t > crate::state::now())
+    }
+
+    /// Some minutes more after the work ends, for a connection that breaks.
+    fn still_in(&self, id: EndpointId) {
+        if let Some(t) = self.let_in.lock().unwrap().get_mut(&id) {
+            *t = crate::state::now() + 600;
+        }
+    }
+
+    pub fn answer_knock(&self, id: EndpointId, yes: bool) {
+        if yes {
+            self.let_in.lock().unwrap().insert(id, crate::state::now() + 600);
+        } else {
+            self.turned.lock().unwrap().insert(id, Instant::now());
+        }
+        self.knocks.lock().unwrap().retain(|k| *k != id);
+    }
+
+    pub fn set_asks(&self, on: bool) -> Result<()> {
+        self.let_in.lock().unwrap().clear();
+        self.edit(|s| s.asks = on)
     }
 
     fn take(&self, list: Vec<Member>) -> Result<()> {
@@ -610,6 +693,9 @@ impl Node {
         let id: EndpointId = id.parse()?;
         let c = self.link(&id).context("offline")?;
         let password: String = ask(&c, b'P', &()).await?;
+        if password.is_empty() {
+            bail!("refused");
+        }
         // PCs before 0.3.30 don't answer this.
         let locked = ask(&c, b'L', &()).await.unwrap_or(false);
         if let Some(p) = self.doors.lock().unwrap().get(&id) {
@@ -785,6 +871,8 @@ impl Node {
             code_left: s.code.as_ref().map_or(0, |c| c.until.saturating_sub(crate::state::now())),
             peers,
             stay: s.stay,
+            asks: s.asks,
+            knocks: self.knocks.lock().unwrap().iter().filter_map(|i| s.find(i).map(|m| (i.to_string(), m.name.clone()))).collect(),
             version: crate::update::VERSION.into(),
             update: self.update.lock().unwrap().clone(),
             update_state: self.update_state().to_string(),

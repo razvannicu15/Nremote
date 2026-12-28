@@ -207,6 +207,7 @@ object Model {
     private fun plain(e: String): String {
         val l = e.lowercase()
         return when {
+            l == "refused" -> t("Pe PC nu s-a dat permisiunea.", "Access wasn't allowed on the PC.")
             "link lost" in l || "offline" in l -> t("Legătura s-a întrerupt.", "The connection was lost.")
             "exists" in l && "os error" !in l || "os error 183" in l || "os error 17" in l || "same name" in l -> t("Există deja ceva cu acest nume.", "Something with this name already exists.")
             "os error 32)" in l || "os error 33)" in l -> t("Fișierul e deschis într-un program pe PC.", "The file is open in a program on the PC.")

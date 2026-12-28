@@ -220,8 +220,13 @@ private fun Panel(n: Int, act: MainActivity, back: (() -> Unit)?, modifier: Modi
             if (p.loading) {
                 // Only when it takes long enough to be noticed.
                 var show by remember(p.path) { mutableStateOf(false) }
-                LaunchedEffect(p.path) { kotlinx.coroutines.delay(400); show = true }
-                if (show && p.items.isEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), color = l.ac, strokeWidth = 2.5.dp)
+                // Someone at that PC may have to say yes first.
+                var long by remember(p.path) { mutableStateOf(false) }
+                LaunchedEffect(p.path) { kotlinx.coroutines.delay(400); show = true; kotlinx.coroutines.delay(2600); long = true }
+                if (show && p.items.isEmpty()) Column(Modifier.align(Alignment.Center).padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(Modifier.size(28.dp), color = l.ac, strokeWidth = 2.5.dp)
+                    if (long && !phone) Text(t("Se așteaptă răspuns de la PC", "Waiting for an answer from the PC"), color = l.mu, fontSize = 15.sp, textAlign = TextAlign.Center)
+                }
             }
         }
     }

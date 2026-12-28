@@ -214,6 +214,35 @@ public static void Click() { mouse_event(2, 0, 0, 0, System.IntPtr.Zero); System
     "OK  away $away s: the waiting desktop gets through in $([int]((Get-Date) - $t).TotalSeconds) s"; $tcp.Close(); Start-Sleep 3
   }
   $null = Until 'link comes back after a restart' 90 { (& $a).peers[0].status -eq 'on' }
+
+  # This PC asks before it lets anyone in: no, silence, yes.
+  Get-Process rustdesk | Where-Object MainWindowTitle | Stop-Process -ErrorAction SilentlyContinue
+  $null = Until 'nobody on the desktop' 30 { -not (& $a).guests }
+  $null = Until 'the second PC is linked too' 60 { (& $b).peers[0].status -eq 'on' }
+  $null = Ctl $main 47823 @{op = 'asks'; on = $true}; if (-not (& $a).asks) { throw 'asks' }
+  function Knock { $script:si = "{`"op`":`"open`",`"id`":`"$id`"}"; Start-Process $exe "ctl `"$two`" 47900 $($si -replace '"', '\"')" -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\k.out" -RedirectStandardError "$env:RUNNER_TEMP\k.err" }
+  function Door { Until 'a small window asks who may get in' 20 { Get-Process Nremote | Where-Object MainWindowTitle -match 'AL-DOILEA|Garaj' | Where-Object MainWindowTitle -match 'conecteze' } }
+  function Asked($p) { $null = $p.Handle; if (-not $p.WaitForExit(60000)) { throw 'no answer comes back' }; $p.ExitCode }
+  $k = Knock; $d = Door; Start-Sleep 2; Shot 'knock'
+  $null = [N.W]::PostMessageW($d.MainWindowHandle, 0x10, 0, 0)
+  if (-not (Asked $k) -or (Get-Content "$env:RUNNER_TEMP\k.err" -Raw) -notmatch 'refused') { throw 'no must mean no' }
+  try { $null = Copy-Far from $f2 "$env:RUNNER_TEMP\f4"; throw 'x' } catch { if ("$_" -notmatch 'refused') { throw "files must be refused too: $_" } }
+  $t1 = [Net.Sockets.TcpClient]::new('127.0.0.1', $o.port); $t1.ReceiveTimeout = 4000
+  try { $n1 = $t1.GetStream().ReadByte() } catch { $n1 = -1 }; $t1.Close(); if ($n1 -ge 0) { throw 'the desktop itself must be closed as well' }
+  'OK  no means no, for files too'
+  Start-Sleep 22
+  if ((Get-Process Nremote).MainWindowTitle -match 'conecteze') { throw 'a waiting desktop must not ask' }
+  $k = Knock; $null = Door
+  if (-not (Asked $k) -or (Get-Content "$env:RUNNER_TEMP\k.err" -Raw) -notmatch 'refused') { throw 'silence must mean no' }
+  $null = Until 'the question goes away by itself' 15 { -not (Get-Process Nremote | Where-Object MainWindowTitle -match 'conecteze') }
+  Start-Sleep 22
+  $k = Knock; $d = Door; Start-Sleep 2
+  $null = [N.W]::SetForegroundWindow($d.MainWindowHandle); $r = New-Object 'N.M+R'; $null = [N.M]::GetWindowRect($d.MainWindowHandle, [ref]$r)
+  $null = [N.M]::To($r.r - 60, $r.b - 50); [N.M]::Click()
+  if (Asked $k) { throw "yes must mean yes: $(Get-Content "$env:RUNNER_TEMP\k.err" -Raw)" }
+  "files after a yes: $(Copy-Far from $f2 "$env:RUNNER_TEMP\f4")"
+  $null = Ctl $main 47823 @{op = 'asks'; on = $false}
+  'OK  yes lets in, without a second question'
   $null = Ctl $main 47823 @{op = 'remove'; id = (& $a).peers[0].id}
   $null = Until 'removed PC starts over with a code' 60 { (& $b).code -and -not (& $b).peers }
   if ((& $a).peers) { throw 'still listed' }
