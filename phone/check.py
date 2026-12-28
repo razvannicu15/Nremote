@@ -162,7 +162,7 @@ def android10():
         sh("pkill", "-9", "-x", p)
     sh("rm", "-rf", "/tmp/ASUS-RAZVAN", "/tmp/.X7-lock"); time.sleep(2)
     a, _ = pc("ASUS-RAZVAN", 47900)
-    os.makedirs("/tmp/10nremote", exist_ok=True); open("/tmp/10nremote/doc.txt", "w").write("zece")
+    sh("sudo", "sh", "-c", "mkdir -p /0nremote/zece && chmod -R 777 /0nremote"); open("/0nremote/zece/doc.txt", "w").write("zece")
     until("settled", lambda: shell("getprop sys.boot_completed") == "1")
     print(adb("install", "-r", apk, timeout=300))
     shell("settings put secure immersive_mode_confirmations confirmed")
@@ -185,7 +185,7 @@ def android10():
     bar()
     shot("bara"); tap("Files"); until("asks for access to files", lambda: find("Allow")); tap("Allow"); time.sleep(1.5); shot("permisiune")
     tap("Allow", sec=10); until("the tablet's folders", lambda: find("Download"))
-    tap("/"); tap("tmp"); tap("10nremote"); tap("Download"); tap("Select doc.txt"); tap("Copy")
+    tap("/"); tap("0nremote"); tap("zece"); tap("Download"); tap("Select doc.txt"); tap("Copy")
     until("copied to the tablet", lambda: shell("cat /sdcard/Download/doc.txt") == "zece"); time.sleep(1); shot("fisiere")
     # Closed and opened again: the PIN each time, and not twice.
     shell(f"am force-stop {PKG}"); shell(f"am start -W -n {PKG}/.MainActivity"); pin10()
