@@ -57,6 +57,11 @@ pub struct View {
     pub stay: bool,
     #[serde(default)]
     pub asks: bool,
+    #[serde(default)]
+    pub has_pin: bool,
+    /// Who gets in without a question.
+    #[serde(default)]
+    pub always: Vec<String>,
     /// Who stands at the door now: (id, name).
     #[serde(default)]
     pub knocks: Vec<(String, String)>,
@@ -113,7 +118,10 @@ pub struct Node {
     pub asked: AtomicBool,
     on_desktop: Mutex<Vec<EndpointId>>,
     /// Who was let in, and until when a new connection needs no new yes.
-    let_in: Mutex<HashMap<EndpointId, u64>>,
+    /// The second number: how many seconds more after the work ends.
+    let_in: Mutex<HashMap<EndpointId, (u64, u64)>>,
+    /// Wrong PINs, typed here and elsewhere.
+    tries: [tokio::sync::Mutex<crate::state::Tries>; 2],
     /// Who was turned away: no new question for a while.
     turned: Mutex<HashMap<EndpointId, Instant>>,
     knocks: Mutex<Vec<EndpointId>>,
@@ -175,6 +183,7 @@ impl Node {
             asked: AtomicBool::new(false),
             on_desktop: Default::default(),
             let_in: Default::default(),
+            tries: Default::default(),
             turned: Default::default(),
             knocks: Default::default(),
             update_state: Default::default(),
@@ -279,6 +288,28 @@ impl Node {
                 let p = if self.may_enter(id).await { self.st.lock().unwrap().password.clone() } else { String::new() };
                 send(&mut tx, &p).await
             }
+            // The PIN of this PC, from someone who doesn't want to wait. Without one: is there any?
+            b'I' => {
+                let pin: String = recv(&mut rx).await?;
+                let has = { let s = self.st.lock().unwrap(); s.pin.is_some() && s.asks };
+                let a = if !has {
+                    "none"
+                } else if pin.is_empty() {
+                    "has"
+                } else {
+                    match self.right_pin(&pin, 1).await {
+                        Ok(true) => {
+                            // It may be somebody else's PC: only for as long as it is used.
+                            self.let_in.lock().unwrap().insert(id, (crate::state::now() + 60, 60));
+                            self.knocks.lock().unwrap().retain(|k| *k != id);
+                            "yes"
+                        }
+                        Ok(false) => "no",
+                        Err(_) => "wait",
+                    }
+                };
+                send(&mut tx, &a).await
+            }
             b'W' => {
                 let macs: Vec<String> = recv(&mut rx).await?;
                 let ok = crate::wol::wake(&macs).is_ok();
@@ -364,34 +395,96 @@ impl Node {
             sleep(Duration::from_millis(200)).await;
         }
         if first && self.knocks.lock().unwrap().contains(&id) {
-            self.answer_knock(id, false);
+            self.answer_knock(id, false, false);
         }
         self.was_let_in(&id)
     }
 
     fn was_let_in(&self, id: &EndpointId) -> bool {
-        self.on_desktop.lock().unwrap().contains(id) || self.let_in.lock().unwrap().get(id).is_some_and(|t| *t > crate::state::now())
+        // One lock at a time: `view` takes them the other way round.
+        if self.on_desktop.lock().unwrap().contains(id) {
+            return true;
+        }
+        if self.let_in.lock().unwrap().get(id).is_some_and(|t| t.0 > crate::state::now()) {
+            return true;
+        }
+        self.st.lock().unwrap().always.contains(&id.to_string())
     }
 
     /// Some minutes more after the work ends, for a connection that breaks.
     fn still_in(&self, id: EndpointId) {
         if let Some(t) = self.let_in.lock().unwrap().get_mut(&id) {
-            *t = crate::state::now() + 600;
+            t.0 = crate::state::now() + t.1;
         }
     }
 
-    pub fn answer_knock(&self, id: EndpointId, yes: bool) {
+    /// `always` counts only from someone sitting here, and not past a PIN.
+    pub fn answer_knock(&self, id: EndpointId, yes: bool, always: bool) {
         if yes {
-            self.let_in.lock().unwrap().insert(id, crate::state::now() + 600);
+            if always && self.on_desktop.lock().unwrap().is_empty() && self.st.lock().unwrap().pin.is_none() {
+                let _ = self.edit(|s| if !s.always.contains(&id.to_string()) { s.always.push(id.to_string()) });
+            }
+            self.let_in.lock().unwrap().insert(id, (crate::state::now() + 600, 600));
         } else {
             self.turned.lock().unwrap().insert(id, Instant::now());
         }
         self.knocks.lock().unwrap().retain(|k| *k != id);
     }
 
-    pub fn set_asks(&self, on: bool) -> Result<()> {
+    /// `far`: typed on another PC; counted apart, so nobody can lock out who sits here.
+    async fn right_pin(&self, pin: &str, far: usize) -> Result<bool> {
+        let Some((salt, want)) = self.st.lock().unwrap().pin.clone() else { return Ok(true) };
+        // One at a time.
+        let mut t = self.tries[far].lock().await;
+        if t.closed() {
+            bail!("pin: wait");
+        }
+        let pin = pin.to_string();
+        let right = tokio::task::spawn_blocking(move || crate::state::pin_hash(&pin, &salt)).await?? == want;
+        t.was(right);
+        Ok(right)
+    }
+
+    /// Who may get in is decided by who sits here and knows the PIN, if there is one.
+    pub async fn may_change(&self, pin: &str) -> Result<()> {
+        if !self.on_desktop.lock().unwrap().is_empty() {
+            bail!("pin: someone is connected");
+        }
+        if !self.right_pin(pin, 0).await? {
+            bail!("pin: wrong");
+        }
+        Ok(())
+    }
+
+    pub async fn set_asks(&self, on: bool, pin: &str) -> Result<()> {
+        self.may_change(pin).await?;
         self.let_in.lock().unwrap().clear();
         self.edit(|s| s.asks = on)
+    }
+
+    pub async fn set_always(&self, id: &str, on: bool, pin: &str) -> Result<()> {
+        self.may_change(pin).await?;
+        let id = id.parse::<EndpointId>()?.to_string();
+        self.edit(|s| {
+            s.always.retain(|x| *x != id);
+            if on {
+                s.always.push(id);
+            }
+        })
+    }
+
+    /// An empty new one takes it away.
+    pub async fn set_pin(&self, pin: &str, new: &str) -> Result<()> {
+        self.may_change(pin).await?;
+        let new = new.to_string();
+        let p = if new.is_empty() { None } else { Some(tokio::task::spawn_blocking(move || crate::state::new_pin(&new)).await??) };
+        self.edit(|s| s.pin = p)
+    }
+
+    /// Types the PIN of another PC: "yes", "no", "wait", "has", "none".
+    pub async fn far_pin(&self, id: &str, pin: &str) -> Result<String> {
+        let c = self.link(&id.parse()?).context("offline")?;
+        ask(&c, b'I', &pin).await
     }
 
     fn take(&self, list: Vec<Member>) -> Result<()> {
@@ -884,6 +977,8 @@ impl Node {
             peers,
             stay: s.stay,
             asks: s.asks,
+            has_pin: s.pin.is_some(),
+            always: s.always.clone(),
             knocks: self.knocks.lock().unwrap().iter().filter_map(|i| s.find(i).map(|m| (i.to_string(), m.name.clone()))).collect(),
             version: crate::update::VERSION.into(),
             update: self.update.lock().unwrap().clone(),

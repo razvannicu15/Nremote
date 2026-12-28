@@ -337,6 +337,17 @@ try:
     tap("Închide"); until("back in the list", lambda: find("ASUS-RAZVAN")); time.sleep(1); shot("fold-lista")
     shell("wm size 1080x2340; wm density 480; settings put system font_scale 1.3"); time.sleep(4)
 
+    # That PC asks first: the PIN instead of its yes.
+    ctl(a, op="asks", on=True); ctl(a, op="setpin", new="271828")
+    tap("Conectare ASUS-RAZVAN"); tap("Scrie PIN-ul", sec=20); time.sleep(1); shell("input text 111111"); tap("OK")
+    until("a wrong PIN is refused", lambda: find("PIN greșit.")); shot("pin"); shell("input text 271828"); time.sleep(.5); tap("OK")
+    until("the right PIN opens the desktop", lambda: find("Desktop") and (find("Bara") or find("Închide")) and not find("Renunță"), 30); time.sleep(1); shot("dupa-pin")
+    bar(); tap("Închide"); until("back in the list again", lambda: find("ASUS-RAZVAN"))
+    # Always: no question at all.
+    ctl(a, op="setpin", pin="271828", new=""); ctl(a, op="always", id=p["id"], on=True); ctl(a, op="asks", on=False); ctl(a, op="asks", on=True)
+    tap("Conectare ASUS-RAZVAN"); until("the phone marked with always gets in at once", lambda: find("Bara") or find("Închide"), 15)
+    bar(); tap("Închide"); ctl(a, op="asks", on=False)
+
     # Two panels.
     tap("Fișiere ASUS-RAZVAN")
     until("asks for access to files", lambda: find("Permite")); shot("permite")

@@ -91,6 +91,19 @@ enum Done {
     Peeked(Result<String>),
     Added(Result<String>),
     Opened(Result<()>),
+    /// Whether the PC being opened has a PIN.
+    HasPin(String, bool),
+    Pin(PinFor, String, Result<String>),
+}
+
+#[derive(Clone, PartialEq)]
+enum PinFor {
+    /// To change who may get in here.
+    Unlock,
+    /// A new one for this PC.
+    New,
+    /// To get into another one: its id and name.
+    Enter(String, String),
 }
 
 struct App {
@@ -104,9 +117,17 @@ struct App {
     ask: Option<String>,
     /// Only the question whether this PC may get in: (id, name, since when).
     knock: Option<(String, String, std::time::Instant)>,
+    /// The small question for a PIN: what for, what is typed, what was wrong.
+    pin_box: Option<(PinFor, String, &'static str)>,
+    /// This PC's PIN, typed; forgotten when the settings are left.
+    pin: Option<String>,
+    has_pin: Option<(String, bool)>,
+    refused: Option<String>,
     /// The X hides the window near the clock.
     tray: bool,
     way: usize,
+    /// To open again, now that the PIN was right.
+    enter: Option<(String, String)>,
     frames: u32,
     /// Why the service doesn't answer, and since when.
     silent: Arc<Mutex<Option<(std::time::Instant, String)>>>,
@@ -240,7 +261,7 @@ impl App {
         fonts(&cc.egui_ctx);
         let view = Arc::new(Mutex::new(None));
         let (tx, rx) = mpsc::channel();
-        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), only_files: None, ask: None, knock: None, tray: false, way, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, renaming: None, files: vec![], remove_width: 80.0, current: String::new(), closing: false, tx, rx };
+        let mut a = Self { prefs: Prefs::load(), screen: Screen::List, view: view.clone(), demo: demo.is_some(), only_files: None, ask: None, knock: None, pin_box: None, pin: None, has_pin: None, refused: None, tray: false, way, enter: None, frames: 0, silent: Default::default(), code: String::new(), found: None, busy: false, error: None, opening: None, removing: None, renaming: None, files: vec![], remove_width: 80.0, current: String::new(), closing: false, tx, rx };
         if let Some(d) = demo {
             a.set_demo(&d);
             if d.contains("ask") {
@@ -342,6 +363,8 @@ impl App {
             peers: if alone { vec![] } else { vec![p("AIO-GARAJ", Status::Sleep), p("LAPTOP-1", Status::On), p("LAPTOP-2", Status::Waking), p("LAPTOP-3", Status::Off), p("PC-SERVICIU", Status::On)] },
             stay: true,
             asks: d.contains("door"),
+            has_pin: d.contains("pin"),
+            always: if d.contains("door") { vec!["LAPTOP-1".into()] } else { vec![] },
             knocks: vec![],
             version: crate::update::VERSION.into(),
             update: None,
@@ -377,6 +400,8 @@ impl App {
         self.error = None;
         self.found = None;
         self.code.clear();
+        self.pin = None;
+        self.pin_box = None;
     }
 
     fn show_files(&mut self, ctx: &egui::Context, id: &str, name: &str) {
@@ -446,6 +471,7 @@ impl App {
         if gone {
             return ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
+        let mut always = false;
         let mut answer = (left == 0 || ctx.input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::Escape))).then_some(false);
         egui::CentralPanel::default().frame(Frame::new().fill(l.sf).inner_margin(Margin::same(24))).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -461,6 +487,12 @@ impl App {
                     if button(ui, l, self.t("Da", "Yes"), Kind::Main, ready).clicked() {
                         answer = Some(true);
                     }
+                    // Once and for all; with a PIN on this PC that is done in the settings.
+                    let v = self.view.lock().unwrap().as_ref().is_some_and(|v| !v.has_pin && v.guests.is_empty());
+                    if v && button(ui, l, self.t("Mereu", "Always"), Kind::Plain, ready).clicked() {
+                        answer = Some(true);
+                        always = true;
+                    }
                     if button(ui, l, &format!("{} ({left})", self.t("Nu", "No")), Kind::Plain, true).clicked() {
                         answer = Some(false);
                     }
@@ -470,7 +502,7 @@ impl App {
         if let (Some(yes), false) = (answer, self.closing) {
             self.closing = true;
             if !self.demo {
-                let _ = call::<serde_json::Value>(Op::Knock { id: id.into(), yes });
+                let _ = call::<serde_json::Value>(Op::Knock { id: id.into(), yes, always });
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -492,8 +524,38 @@ impl App {
                     self.found = None;
                 }
                 Done::Opened(r) => {
-                    self.opening = None;
+                    let id = self.opening.take().map(|o| o.0);
+                    if r.is_ok() && matches!(self.pin_box, Some((PinFor::Enter(..), ..))) {
+                        self.pin_box = None;
+                    }
+                    self.refused = id;
                     self.error = r.err().map(|e| if format!("{e:#}").contains("refused") { "refused" } else { "open" });
+                }
+                Done::HasPin(id, has) => self.has_pin = Some((id, has)),
+                Done::Pin(what, typed, r) => {
+                    let e = match r {
+                        Ok(a) if a == "no" => "no",
+                        Ok(a) if a == "wait" => "wait",
+                        Ok(_) => "",
+                        Err(e) => match format!("{e:#}") {
+                            e if e.contains("pin: wrong") => "no",
+                            e if e.contains("pin: wait") => "wait",
+                            e if e.contains("connected") => "guest",
+                            _ => "net",
+                        },
+                    };
+                    if !e.is_empty() {
+                        if let Some(b) = self.pin_box.as_mut() {
+                            (b.1, b.2) = (String::new(), e);
+                        }
+                        continue;
+                    }
+                    self.pin_box = None;
+                    match what {
+                        PinFor::Unlock | PinFor::New => self.pin = Some(typed),
+                        // Still waiting there: that goes on by itself now.
+                        PinFor::Enter(id, name) => self.enter = (self.opening.is_none()).then_some((id, name)),
+                    }
                 }
             }
         }
@@ -689,10 +751,25 @@ impl App {
             if let Some(p) = self.opening.as_ref().filter(|o| o.1.elapsed() > Duration::from_secs(2)).and_then(|o| v.peers.iter().find(|p| p.id == o.0)) {
                 ui.add_space(14.0);
                 ui.label(RichText::new(format!("{} {}...", self.t("Se așteaptă răspuns de la", "Waiting for an answer from"), p.name)).font(text(14.5)).color(l.mu));
+                if self.has_pin.as_ref().is_none_or(|h| h.0 != p.id) {
+                    let id = p.id.clone();
+                    self.has_pin = Some((id.clone(), false));
+                    self.job(ui.ctx(), move || {
+                        let has = call::<String>(Op::Pin { id: id.clone(), pin: String::new() }).is_ok_and(|a| a == "has");
+                        Done::HasPin(id, has)
+                    });
+                }
+                self.pin_button(ui, l, p);
             }
             if self.error == Some("refused") {
                 ui.add_space(14.0);
                 ui.label(RichText::new(self.t("Nu ai primit permisiunea.", "You weren't allowed in.")).font(text(14.5)).color(l.dg));
+                if let Some(p) = v.peers.iter().find(|p| Some(&p.id) == self.refused.as_ref()) {
+                    self.pin_button(ui, l, p);
+                }
+            }
+            if let Some((id, name)) = self.enter.take() {
+                self.start(ui.ctx(), id, name);
             }
             // Once the PC shows as gone, its row says it better.
             if self.error == Some("open") && v.peers.iter().any(|p| p.status == Status::On && !p.phone) {
@@ -700,6 +777,95 @@ impl App {
                 ui.label(RichText::new(self.t("Nu s-a putut deschide. Mai încearcă o dată.", "Couldn't open it. Try again.")).font(text(14.5)).color(l.dg));
             }
         });
+    }
+
+    fn start(&mut self, ctx: &egui::Context, id: String, name: String) {
+        self.opening = Some((id.clone(), std::time::Instant::now()));
+        (self.error, self.has_pin, self.refused) = (None, None, None);
+        self.job(ctx, move || Done::Opened(open(id, name)));
+    }
+
+    /// For who knows the PIN of that PC and doesn't want to wait for its yes.
+    fn pin_button(&mut self, ui: &mut Ui, l: &Look, p: &PeerView) {
+        if self.has_pin.as_ref().is_some_and(|h| h.0 == p.id && h.1) {
+            ui.add_space(10.0);
+            if button(ui, l, self.t("Scrie PIN-ul", "Type the PIN"), Kind::Plain, true).clicked() {
+                self.pin_box = Some((PinFor::Enter(p.id.clone(), p.name.clone()), String::new(), ""));
+            }
+        }
+    }
+
+    fn pin_modal(&mut self, ctx: &egui::Context, l: &Look) {
+        let Some((what, mut typed, mut wrong)) = self.pin_box.clone() else { return };
+        let mut open = true;
+        let m = egui::Modal::new(egui::Id::unique("pin")).frame(card(l).inner_margin(Margin::same(24))).show(ctx, |ui| {
+            ui.set_width(340.0);
+            let title = match &what {
+                PinFor::New => self.t("PIN nou", "New PIN").to_string(),
+                PinFor::Unlock => self.t("PIN-ul acestui PC", "This PC's PIN").into(),
+                PinFor::Enter(_, name) => format!("{} {name}", self.t("PIN-ul de la", "The PIN of")),
+            };
+            let lab = ui.label(RichText::new(title).font(bold(18.0)).color(l.tx));
+            if what == PinFor::New {
+                ui.add_space(6.0);
+                ui.label(RichText::new(self.t("Cel puțin 6 cifre. Dacă îl uiți, trebuie reinstalat Nremote pe acest PC.", "At least 6 digits. If you forget it, Nremote has to be installed again on this PC.")).font(text(14.5)).color(l.mu));
+            }
+            ui.add_space(14.0);
+            let r = ui.add(egui::TextEdit::singleline(&mut typed).password(true).font(text(18.0)).char_limit(20).margin(Margin::symmetric(12, 10)).text_color(l.tx).background_color(l.bg).desired_width(f32::INFINITY)).labelled_by(lab.id);
+            r.request_focus();
+            if r.changed() {
+                typed.retain(|c| c.is_ascii_digit());
+                wrong = "";
+            }
+            let say = match wrong {
+                "no" => self.t("PIN greșit.", "Wrong PIN."),
+                "wait" => self.t("Prea multe încercări. Încearcă peste o oră.", "Too many tries. Try again in an hour."),
+                "guest" => self.t("Nu se poate schimba cât timp e cineva conectat la acest PC.", "It can't be changed while someone is connected to this PC."),
+                "net" => self.t("Nu a mers. Mai încearcă o dată.", "It didn't work. Try again."),
+                _ => "",
+            };
+            if !say.is_empty() {
+                ui.add_space(8.0);
+                ui.label(RichText::new(say).font(text(14.5)).color(l.dg));
+            }
+            ui.add_space(18.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let good = typed.len() >= 6 && !self.busy;
+                let go = button(ui, l, if what == PinFor::New { self.t("Salvează", "Save") } else { "OK" }, Kind::Main, good).clicked();
+                if good && (go || ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+                    self.busy = true;
+                    let (w, p, old) = (what.clone(), typed.clone(), self.pin.clone().unwrap_or_default());
+                    self.job(ui.ctx(), move || {
+                        let r = match &w {
+                            PinFor::New => call::<serde_json::Value>(Op::SetPin { pin: old, new: p.clone() }).map(|_| String::new()),
+                            PinFor::Unlock => call::<serde_json::Value>(Op::MyPin { pin: p.clone() }).map(|_| String::new()),
+                            PinFor::Enter(id, _) => call::<String>(Op::Pin { id: id.clone(), pin: p.clone() }),
+                        };
+                        Done::Pin(w, p, r)
+                    });
+                }
+                if button(ui, l, self.t("Renunță", "Cancel"), Kind::Plain, true).clicked() {
+                    open = false;
+                }
+            });
+        });
+        self.pin_box = (open && !m.should_close()).then_some((what, typed, wrong));
+    }
+
+    /// A change of who may get in: at once, or first the PIN.
+    fn change(&mut self, v: &View, op: impl FnOnce(String) -> Op) -> bool {
+        if !v.guests.is_empty() {
+            self.error = Some("guest");
+            return false;
+        }
+        if v.has_pin && self.pin.is_none() {
+            self.pin_box = Some((PinFor::Unlock, String::new(), ""));
+            return false;
+        }
+        self.error = None;
+        self.fire(op(self.pin.clone().unwrap_or_default()));
+        true
     }
 
     fn pc(&mut self, ui: &mut Ui, l: &Look, p: Option<&PeerView>, name: &str, last: bool) {
@@ -740,10 +906,7 @@ impl App {
                 Status::On => {
                     let busy = self.opening.as_ref().is_some_and(|o| o.0 == p.id);
                     if button(ui, l, self.t("Conectare", "Connect"), Kind::Main, !busy).clicked() {
-                        self.opening = Some((p.id.clone(), std::time::Instant::now()));
-                        self.error = None;
-                        let (id, name) = (p.id.clone(), p.name.clone());
-                        self.job(ui.ctx(), move || Done::Opened(open(id, name)));
+                        self.start(ui.ctx(), p.id.clone(), p.name.clone());
                     }
                 }
                 _ => {
@@ -874,12 +1037,32 @@ impl App {
                 });
                 row(ui, l, false, self.t("Acces la acest PC", "Access to this PC"), |ui| {
                     if let Some(i) = choice(ui, l, [self.t("Oricând", "Any time"), self.t("Cu permisiune", "With permission")], v.asks as usize) {
-                        if let Some(x) = self.view.lock().unwrap().as_mut() {
-                            x.asks = i == 1;
+                        if i != v.asks as usize && self.change(v, |pin| Op::Asks { on: i == 1, pin }) {
+                            if let Some(x) = self.view.lock().unwrap().as_mut() {
+                                x.asks = i == 1;
+                            }
                         }
-                        self.fire(Op::Asks { on: i == 1 });
                     }
                 });
+                if v.asks {
+                    row(ui, l, false, self.t("PIN pentru acces fără acord", "PIN to get in without the yes"), |ui| {
+                        if button(ui, l, if v.has_pin { self.t("Schimbă", "Change") } else { self.t("Pune PIN", "Set a PIN") }, Kind::Plain, true).clicked() {
+                            if !v.guests.is_empty() {
+                                self.error = Some("guest");
+                            } else if v.has_pin && self.pin.is_none() {
+                                self.pin_box = Some((PinFor::Unlock, String::new(), ""));
+                            } else {
+                                self.pin_box = Some((PinFor::New, String::new(), ""));
+                            }
+                        }
+                        if v.has_pin && button(ui, l, self.t("Scoate", "Remove"), Kind::Danger, true).clicked() && self.change(v, |pin| Op::SetPin { pin, new: String::new() }) {
+                            self.pin = None;
+                            if let Some(x) = self.view.lock().unwrap().as_mut() {
+                                x.has_pin = false;
+                            }
+                        }
+                    });
+                }
                 row(ui, l, true, self.t("Versiune", "Version"), |ui| {
                     let (busy, note) = match v.update_state.as_str() {
                         "checking" => (true, self.t("Se verifică...", "Checking...")),
@@ -903,6 +1086,32 @@ impl App {
                     ui.label(RichText::new(&v.version).font(text(15.0)).color(l.mu));
                 });
             });
+            if self.error == Some("guest") {
+                ui.add_space(12.0);
+                ui.label(RichText::new(self.t("Nu se poate schimba cât timp e cineva conectat la acest PC.", "It can't be changed while someone is connected to this PC.")).font(text(14.5)).color(l.dg));
+            }
+            if v.asks && !v.peers.is_empty() {
+                ui.add_space(20.0);
+                ui.label(RichText::new(self.t("Intră fără să întrebe", "Get in without asking")).font(bold(15.0)).color(l.tx));
+                ui.add_space(8.0);
+                card(l).show(ui, |ui| {
+                    for (i, p) in v.peers.iter().enumerate() {
+                        ui.push_id(("always", &p.id), |ui| {
+                            row(ui, l, i + 1 == v.peers.len(), &p.name, |ui| {
+                                let on = v.always.contains(&p.id);
+                                if switch(ui, l, on, &p.name).clicked() && self.change(v, |pin| Op::Always { id: p.id.clone(), on: !on, pin }) {
+                                    if let Some(x) = self.view.lock().unwrap().as_mut() {
+                                        x.always.retain(|a| *a != p.id);
+                                        if !on {
+                                            x.always.push(p.id.clone());
+                                        }
+                                    }
+                                }
+                            });
+                        });
+                    }
+                });
+            }
             {
                 ui.add_space(20.0);
                 card(l).show(ui, |ui| {
@@ -1061,6 +1270,7 @@ impl eframe::App for App {
                 self.closing = false;
             }
         }
+        self.pin_modal(&ctx, &l);
         if self.screen == Screen::Files {
             let en = self.prefs.en;
             if let Some(f) = self.files.iter_mut().find(|f| f.id == self.current) {

@@ -57,6 +57,12 @@ pub struct State {
     /// Others get in only after a yes on this PC.
     #[serde(default)]
     pub asks: bool,
+    /// These get in without the yes: said once, on this PC.
+    #[serde(default)]
+    pub always: Vec<String>,
+    /// Whoever types it gets in too. Only a slow hash of it is kept, with its salt.
+    #[serde(default)]
+    pub pin: Option<(String, String)>,
     /// Lid setting to put back when `stay` is turned off.
     #[serde(default)]
     pub lid: Option<u32>,
@@ -99,6 +105,8 @@ impl State {
                 engine: 0,
                 stay: false,
                 asks: false,
+                always: vec![],
+                pin: None,
                 lid: None,
                 ports: BTreeMap::new(),
                 dir: PathBuf::new(),
@@ -276,6 +284,48 @@ impl State {
     }
 }
 
+/// For keeping and checking a PIN; slow on purpose.
+pub fn pin_hash(pin: &str, salt: &str) -> Result<String> {
+    let p = argon2::Params::new(64 * 1024, 3, 1, Some(32)).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let mut out = [0u8; 32];
+    argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, p)
+        .hash_password_into(pin.as_bytes(), salt.as_bytes(), &mut out)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok(hex::encode(out))
+}
+
+pub fn new_pin(pin: &str) -> Result<(String, String)> {
+    if !(6..=20).contains(&pin.len()) || !pin.bytes().all(|b| b.is_ascii_digit()) {
+        bail!("bad pin");
+    }
+    let salt = random_text(24);
+    Ok((salt.clone(), pin_hash(pin, &salt)?))
+}
+
+/// Wrong PINs: five in a row close the door for a while, later ones for longer.
+#[derive(Default)]
+pub struct Tries {
+    wrong: u32,
+    until: Option<std::time::Instant>,
+}
+
+impl Tries {
+    pub fn closed(&self) -> bool {
+        self.until.is_some_and(|t| t > std::time::Instant::now())
+    }
+
+    pub fn was(&mut self, right: bool) {
+        if right {
+            return *self = Self::default();
+        }
+        self.wrong += 1;
+        if self.wrong >= 5 {
+            let m = if self.wrong == 5 { 15 } else { 60 };
+            self.until = Some(std::time::Instant::now() + std::time::Duration::from_secs(m * 60));
+        }
+    }
+}
+
 /// What a code stands for: the address of the PC that shows it, and a proof
 /// that the caller knows the code. Slow on purpose, so codes can't be tried in bulk.
 pub struct CodeKeys {
@@ -321,6 +371,25 @@ mod tests {
         let m = b.me().clone();
         a.add(m);
         b.merge(a.members.clone());
+    }
+
+    #[test]
+    fn pins() {
+        assert!(new_pin("12345").is_err() && new_pin("12345a").is_err());
+        let (salt, h) = new_pin("123456").unwrap();
+        assert_eq!(pin_hash("123456", &salt).unwrap(), h);
+        assert_ne!(pin_hash("123457", &salt).unwrap(), h);
+        let mut t = Tries::default();
+        for _ in 0..4 {
+            t.was(false);
+        }
+        assert!(!t.closed());
+        t.was(true);
+        for _ in 0..5 {
+            assert!(!t.closed());
+            t.was(false);
+        }
+        assert!(t.closed());
     }
 
     #[test]

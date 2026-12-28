@@ -109,6 +109,8 @@ enum Op {
     /// The desktop of a PC: one at a time.
     Desk { id: String, quality: i32 },
     Act { act: desk::Act },
+    /// The PIN of a PC that asks before letting anyone in; empty: does it have one?
+    Pin { id: String, pin: String },
     EndDesk,
     /// How to ask the site, and whether what it says is really ours and newer.
     Site,
@@ -291,6 +293,10 @@ fn run(op: Op) -> Result<Value> {
             let d = DESK.lock().unwrap().clone().context("no desktop")?;
             d.act(act, &h);
             json!(true)
+        }
+        Op::Pin { id, pin } => {
+            let (h, n) = session()?;
+            json!(h.block_on(n.far_pin(&id, &pin))?)
         }
         Op::EndDesk => json!(end_desk()),
         Op::Site => json!({ "url": update::SITE, "version": update::VERSION, "access": update::ACCESS, "updates": !update::PUBLIC.is_empty() }),

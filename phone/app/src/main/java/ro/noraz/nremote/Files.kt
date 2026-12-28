@@ -215,7 +215,7 @@ private fun Panel(n: Int, act: MainActivity, back: (() -> Unit)?, modifier: Modi
                     val u = Uri.parse("package:${act.packageName}")
                     try { act.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, u)) } catch (_: Exception) { act.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
                 }
-                p.error != null -> Say(p.error, t("Reîncearcă", "Try again")) { Model.load(n) }
+                p.error != null -> Say(p.error, t("Reîncearcă", "Try again"), { if (!phone && p.error == Model.plain("refused")) PinWay(p.id) { Model.load(n) } }) { Model.load(n) }
                 else -> Rows(n, p)
             }
             if (p.loading) {
@@ -227,6 +227,7 @@ private fun Panel(n: Int, act: MainActivity, back: (() -> Unit)?, modifier: Modi
                 if (show && p.items.isEmpty()) Column(Modifier.align(Alignment.Center).padding(24.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
                     CircularProgressIndicator(Modifier.size(28.dp), color = l.ac, strokeWidth = 2.5.dp)
                     if (long && !phone) Text(t("Se așteaptă răspuns de la PC", "Waiting for an answer from the PC"), color = l.mu, fontSize = 15.sp, textAlign = TextAlign.Center)
+                    if (long && !phone) PinWay(p.id) {}
                 }
             }
         }
@@ -234,11 +235,12 @@ private fun Panel(n: Int, act: MainActivity, back: (() -> Unit)?, modifier: Modi
 }
 
 @Composable
-private fun Say(text: String, button: String, onClick: () -> Unit) = Column(
+private fun Say(text: String, button: String, more: @Composable () -> Unit = {}, onClick: () -> Unit) = Column(
     Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Text(text, color = l.mu, fontSize = 15.sp, textAlign = TextAlign.Center, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
     Press(button, onClick = onClick)
+    more()
 }
 
 @Composable

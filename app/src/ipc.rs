@@ -37,8 +37,14 @@ pub enum Op {
     Update,
     Later,
     /// Others need a yes on this PC, or not.
-    Asks { on: bool },
-    Knock { id: String, yes: bool },
+    Asks { on: bool, #[serde(default)] pin: String },
+    Knock { id: String, yes: bool, #[serde(default)] always: bool },
+    Always { id: String, on: bool, #[serde(default)] pin: String },
+    SetPin { #[serde(default)] pin: String, new: String },
+    /// Is this PC's own PIN right?
+    MyPin { pin: String },
+    /// The PIN of another PC.
+    Pin { id: String, pin: String },
     /// The rest of the connection goes to that PC's files (files.rs).
     Files { id: String },
 }
@@ -101,8 +107,12 @@ async fn run(n: &Arc<Node>, op: Op) -> Result<Value> {
         Op::Stay { on } => json!(n.set_stay(on)?),
         Op::Update => json!(n.update_now()),
         Op::Later => json!(n.update_later()),
-        Op::Asks { on } => json!(n.set_asks(on)?),
-        Op::Knock { id, yes } => json!(n.answer_knock(id.parse()?, yes)),
+        Op::Asks { on, pin } => json!(n.set_asks(on, &pin).await?),
+        Op::Knock { id, yes, always } => json!(n.answer_knock(id.parse()?, yes, always)),
+        Op::Always { id, on, pin } => json!(n.set_always(&id, on, &pin).await?),
+        Op::SetPin { pin, new } => json!(n.set_pin(&pin, &new).await?),
+        Op::MyPin { pin } => json!(n.may_change(&pin).await?),
+        Op::Pin { id, pin } => json!(n.far_pin(&id, &pin).await?),
         Op::Files { .. } => bail!("not here"),
     })
 }

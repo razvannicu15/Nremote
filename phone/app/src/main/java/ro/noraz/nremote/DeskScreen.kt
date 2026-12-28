@@ -116,7 +116,9 @@ fun DeskScreen(act: Activity) {
             Desktop.At.On -> {}
             Desktop.At.Closed -> Over {
                 Text(Model.plain(Desktop.why), textAlign = TextAlign.Center)
-                Press(t("Reîncearcă", "Try again"), main = true) { Desktop.pc?.let { Desktop.open(it) } }
+                val again = { Desktop.pc?.let { Desktop.open(it) }; Unit }
+                Press(t("Reîncearcă", "Try again"), main = true, onClick = again)
+                if (Desktop.why == "refused") Desktop.pc?.let { PinWay(it.id, again) }
                 Press(t("Înapoi", "Back")) { Desktop.close() }
             }
             else -> Over {
@@ -131,6 +133,8 @@ fun DeskScreen(act: Activity) {
                         else -> t("Se conectează...", "Connecting...")
                     }, textAlign = TextAlign.Center,
                 )
+                // A right PIN ends the waiting there; the desktop then opens by itself.
+                if (long) Desktop.pc?.let { PinWay(it.id) {} }
                 Press(t("Renunță", "Cancel")) { Desktop.close() }
             }
         }

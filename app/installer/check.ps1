@@ -241,8 +241,40 @@ public static void Click() { mouse_event(2, 0, 0, 0, System.IntPtr.Zero); System
   $null = [N.M]::To($r.r - 60, $r.b - 50); [N.M]::Click()
   if (Asked $k) { throw "yes must mean yes: $(Get-Content "$env:RUNNER_TEMP\k.err" -Raw)" }
   "files after a yes: $(Copy-Far from $f2 "$env:RUNNER_TEMP\f4")"
-  $null = Ctl $main 47823 @{op = 'asks'; on = $false}
   'OK  yes lets in, without a second question'
+  # Always, from the question itself; then a PIN.
+  $null = Ctl $main 47823 @{op = 'asks'; on = $false}; $null = Ctl $main 47823 @{op = 'asks'; on = $true}
+  $k = Knock; $d = Door; Start-Sleep 2; Shot 'knock-always'
+  $null = [N.W]::SetForegroundWindow($d.MainWindowHandle); $null = [N.M]::GetWindowRect($d.MainWindowHandle, [ref]$r)
+  $null = [N.M]::To($r.r - 122, $r.b - 50); [N.M]::Click()
+  if (Asked $k) { throw 'always must let in' }
+  $far = (& $a).peers[0].id
+  if ((& $a).always -notcontains $far) { throw "always isn't kept: $((& $a).always)" }
+  $null = Ctl $main 47823 @{op = 'asks'; on = $false}; $null = Ctl $main 47823 @{op = 'asks'; on = $true}
+  $k = Knock; if (Asked $k) { throw 'always must need no question' }
+  'OK  always: no more questions for that one'
+  $null = Ctl $main 47823 @{op = 'setpin'; new = '271828'}
+  foreach ($op in @{op = 'asks'; on = $false}, @{op = 'always'; id = $far; on = $true}, @{op = 'setpin'; new = '111111'}) {
+    try { $null = Ctl $main 47823 $op; throw 'x' } catch { if ("$_" -notmatch 'pin: wrong') { throw "must ask for the PIN: $_" } }
+  }
+  $null = Ctl $main 47823 @{op = 'always'; id = $far; on = $false; pin = '271828'}
+  $null = Ctl $main 47823 @{op = 'asks'; on = $false; pin = '271828'}; $null = Ctl $main 47823 @{op = 'asks'; on = $true; pin = '271828'}
+  if ((Ctl $two 47900 @{op = 'pin'; id = $id; pin = ''}) -ne 'has') { throw 'has a PIN' }
+  $k = Knock; $null = Door
+  if ((Ctl $two 47900 @{op = 'pin'; id = $id; pin = '000000'}) -ne 'no') { throw 'wrong PIN' }
+  if ($k.HasExited) { throw 'still waiting after a wrong PIN' }
+  if ((Ctl $two 47900 @{op = 'pin'; id = $id; pin = '271828'}) -ne 'yes') { throw 'right PIN' }
+  if (Asked $k) { throw 'the PIN must let in' }
+  "files with the PIN: $(Copy-Far from $f2 "$env:RUNNER_TEMP\f5")"
+  $null = Until 'the question is gone too' 15 { -not (Get-Process Nremote | Where-Object MainWindowTitle -match 'conecteze') }
+  if ((Get-Content "$main\state.json" -Raw) -match '271828') { throw 'the PIN lies in the file' }
+  Start-Sleep 63
+  $k = Knock; $d = Door; $null = [N.W]::PostMessageW($d.MainWindowHandle, 0x10, 0, 0); if (-not (Asked $k)) { throw 'after a PIN it asks again' }
+  'OK  the PIN lets in, for this time only'
+  foreach ($i in 1..5) { $x = Ctl $two 47900 @{op = 'pin'; id = $id; pin = '000000'} }
+  if ((Ctl $two 47900 @{op = 'pin'; id = $id; pin = '271828'}) -ne 'wait') { throw 'guessing must be stopped' }
+  $null = Ctl $main 47823 @{op = 'setpin'; pin = '271828'; new = ''}; $null = Ctl $main 47823 @{op = 'asks'; on = $false}
+  'OK  guessing is stopped there, not here'
   $null = Ctl $main 47823 @{op = 'remove'; id = (& $a).peers[0].id}
   $null = Until 'removed PC starts over with a code' 60 { (& $b).code -and -not (& $b).peers }
   if ((& $a).peers) { throw 'still listed' }
