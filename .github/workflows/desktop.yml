@@ -100,7 +100,7 @@ jobs:
           flutter pub get; if ($LASTEXITCODE) { throw 'packages' }
           flutter analyze --no-fatal-infos --no-fatal-warnings lib/desktop/widgets/nremote_bar.dart lib/desktop/pages/remote_page.dart lib/desktop/pages/remote_tab_page.dart
           if ($LASTEXITCODE) { throw 'analyze' }
-          flutter assemble --no-version-check --output=build\nremote -dTargetPlatform=windows-x64 -dBuildMode=release -dTargetFile=lib\main.dart -dTreeShakeIcons=true -dTrackWidgetCreation=false -dDartObfuscation=false release_bundle_windows-x64_assets
+          flutter assemble --no-version-check --output=build\nremote -dTargetPlatform=windows-x64 -dBuildMode=release '-dTargetFile=lib/main.dart' -dTreeShakeIcons=true -dTrackWidgetCreation=false -dDartObfuscation=false release_bundle_windows-x64_assets
           if ($LASTEXITCODE) { throw 'assemble' }
           Get-ChildItem build\nremote -Recurse -Depth 1 | Format-Table FullName, Length
           New-Item -ItemType Directory ..\..\out | Out-Null
