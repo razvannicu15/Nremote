@@ -266,7 +266,7 @@ try:
     shell("input keyevent 3"); time.sleep(3)
     shell(f"am start -W -n {PKG}/.MainActivity")
     pin()
-    until("first screen, in English", lambda: find("This phone's code"))
+    until("first screen, in English", lambda: find("This device's code"))
     tap("Settings"); tap("Română"); time.sleep(1); shot("setari"); whole("Limbă", "Temă", "Cere amprenta"); fonts("setari")
     shell("input keyevent 4")
     v = until("shows its code", lambda: re.search(r"\b[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}\b", "\n".join(x[0] for x in screen())))
@@ -433,7 +433,7 @@ try:
     until("removed everywhere", lambda: not find("PC DORMITOR") and ctl(b, op="view")["code"] and not [x for x in ctl(a, op="view")["peers"] if x["name"] == "PC DORMITOR"])
     # A lost phone, removed from a PC.
     ctl(a, op="remove", id=p["id"])
-    until("the removed phone starts over with a code", lambda: find("Codul acestui telefon")); shot("telefon-eliminat")
+    until("the removed phone starts over with a code", lambda: find("Codul acestui dispozitiv")); shot("telefon-eliminat")
     crash = adb("logcat", "-d", "-b", "crash")
     if PKG in crash:
         raise SystemExit("FAILED: crash\n" + crash[-3000:])

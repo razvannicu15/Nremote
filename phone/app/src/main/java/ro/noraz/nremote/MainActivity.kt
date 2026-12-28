@@ -16,6 +16,7 @@ import android.security.keystore.UserNotAuthenticatedException
 import android.util.Log
 import android.provider.Settings
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -29,6 +30,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var vault: Vault
     private var asking = false
     private var fresh = false
+    private var leftover = false
     private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(state: Bundle?) {
@@ -69,6 +71,13 @@ class MainActivity : ComponentActivity() {
     /** Asks by itself once at each opening; earlier than this Android takes the question back. */
     override fun onWindowFocusChanged(has: Boolean) {
         super.onWindowFocusChanged(has)
+        if (has && leftover) {
+            // The keyboard of Android 10's PIN screen would stay over ours.
+            leftover = false
+            val hide = { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(window.decorView.windowToken, 0); Unit }
+            hide()
+            window.decorView.postDelayed(hide, 400)
+        }
         if (!has || !fresh) return
         fresh = false
         if (Model.phase == Model.Phase.Locked || Model.phase == Model.Phase.NoLock) unlock()
@@ -107,6 +116,7 @@ class MainActivity : ComponentActivity() {
     private var approved: (() -> Unit)? = null
     private val old = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         asking = false
+        leftover = true
         val f = approved
         approved = null
         if (r.resultCode == RESULT_OK) f?.invoke()

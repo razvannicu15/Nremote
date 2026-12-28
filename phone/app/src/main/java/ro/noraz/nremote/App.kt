@@ -163,7 +163,7 @@ private fun Door(act: MainActivity) = Center {
 @Composable
 private fun First() = Center {
     Sign(Icons.logo, null, l.ac, 64.dp)
-    Text(t("Codul acestui telefon", "This phone's code"), fontSize = 22.sp, fontWeight = FontWeight.Medium)
+    Text(t("Codul acestui dispozitiv", "This device's code"), fontSize = 22.sp, fontWeight = FontWeight.Medium)
     Card(Modifier.widthIn(max = 420.dp)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SelectionContainer { Text(Model.code ?: "", fontSize = 32.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, maxLines = 1) }
