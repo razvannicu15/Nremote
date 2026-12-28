@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -96,7 +97,7 @@ fun DeskScreen(act: Activity) {
     }
     // Closed from the keyboard itself: our row goes with it.
     var up by remember { mutableStateOf(false) }
-    LaunchedEffect(ime > 0) { if (ime > 0) up = true else if (up) { up = false; Desktop.keys = false; Desktop.letGo() } }
+    LaunchedEffect(ime > 0) { if (ime > 0) { up = true; Desktop.keys = true } else if (up) { up = false; Desktop.keys = false; Desktop.letGo() } }
 
     BackHandler {
         when {
@@ -149,6 +150,10 @@ private fun Over(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().b
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Bar(open: Boolean, menu: Boolean, set: (Boolean) -> Unit, setMenu: (Boolean) -> Unit, keyboard: () -> Unit) {
     var sure by remember { mutableStateOf(false) }
+    val files = { Desktop.pc?.let { p -> Desktop.close(); Model.files(p) }; Unit }
+    // On a narrow screen some of it moves into the menu.
+    val signs = 6 + if (Desktop.screens.size > 1) Desktop.screens.size + 1 else 0
+    val tight = LocalConfiguration.current.screenWidthDp < signs * 48 + 12
     Surface(
         Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(top = if (open) 6.dp else 0.dp),
         shape = if (open) RoundedCornerShape(16.dp) else RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp),
@@ -161,18 +166,22 @@ private fun androidx.compose.foundation.layout.BoxScope.Bar(open: Boolean, menu:
                     for (i in 0 until n) Pick("${i + 1}", null, t("Ecranul ${i + 1}", "Screen ${i + 1}"), Desktop.shown == listOf(i)) { Desktop.show(listOf(i)) }
                     Pick(null, Icons.screens, t("Toate ecranele", "All screens"), Desktop.shown.size == n) { Desktop.show((0 until n).toList()) }
                 }
-                Pick(null, Icons.hand, t("Atingere", "Touch"), !Desktop.pad) { Desktop.pickPad(false) }
-                Pick(null, Icons.mouse, t("Mouse", "Mouse"), Desktop.pad) { Desktop.pickPad(true) }
-                if (Desktop.zoomed) Pick(null, Icons.fit, t("Tot ecranul", "Whole screen"), false) { Desktop.view?.whole() }
+                Pick(null, Icons.mouse, "Mouse", Desktop.pad) { Desktop.pickPad(!Desktop.pad) }
+                if (Desktop.zoomed && !tight) Pick(null, Icons.fit, t("Tot ecranul", "Whole screen"), false) { Desktop.view?.whole() }
             }
             Pick(null, Icons.keyboard, t("Tastatură", "Keyboard"), Desktop.keys, if (open) 48 else 40, keyboard)
             if (!open) Pick(null, Icons.dots, t("Bara", "Bar"), false, 40) { set(true) }
             if (open) {
-                Pick(null, Icons.open, t("Fișiere", "Files"), false) { Desktop.pc?.let { p -> Desktop.close(); Model.files(p) } }
+                if (!tight) Pick(null, Icons.open, t("Fișiere", "Files"), false, act = files)
                 Box {
                     Pick(null, Icons.dots, t("Meniu", "Menu"), menu) { setMenu(true) }
                     DropdownMenu(menu, { setMenu(false) }, containerColor = l.sf, shape = RoundedCornerShape(14.dp)) {
                         fun shut(f: () -> Unit) { setMenu(false); f() }
+                        if (tight) {
+                            Entry(t("Fișiere", "Files")) { shut(files) }
+                            if (Desktop.zoomed) Entry(t("Tot ecranul", "Whole screen")) { shut { Desktop.view?.whole() } }
+                            HorizontalDivider(color = l.ln)
+                        }
                         Entry("Ctrl + Alt + Del") { shut(Desktop::ctrlAltDel) }
                         Entry(t("Blochează PC-ul", "Lock the PC")) { shut(Desktop::lockPc) }
                         Entry(t("Repornește PC-ul", "Restart the PC")) { shut { sure = true } }
@@ -204,33 +213,46 @@ private fun Pick(word: String?, sign: ImageVector?, says: String, on: Boolean, s
     contentAlignment = Alignment.Center,
 ) { if (sign != null) Sign(sign, null, if (on) l.ac else l.tx) else Text(word ?: "", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = if (on) l.ac else l.tx) }
 
-/** The keys a phone's keyboard doesn't have. */
+/** The keys a phone's keyboard doesn't have; on a narrow screen in two rows. */
 @Composable
 private fun KeyRow() = Surface(color = l.bg, contentColor = l.tx) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 5.dp), Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
-        Cap("Esc") { Desktop.press(1) }
-        Cap("Tab") { Desktop.press(15) }
-        listOf("Ctrl" to Keys.CTRL, "Shift" to Keys.SHIFT, "Alt" to Keys.ALT).forEach { (s, k) -> Cap(s, held = Desktop.held[k]) { Desktop.hold(k) } }
-        Cap("←", t("Stânga", "Left"), again = true) { Desktop.press(105) }
-        Cap("↑", t("Sus", "Up"), again = true) { Desktop.press(103) }
-        Cap("↓", t("Jos", "Down"), again = true) { Desktop.press(108) }
-        Cap("→", t("Dreapta", "Right"), again = true) { Desktop.press(106) }
-        Cap("Del", again = true) { Desktop.press(111) }
-        // Excel: edit the cell, $ in a formula; the macros and their editor.
-        Cap("F2") { Desktop.press(60) }
-        Cap("F4") { Desktop.press(62) }
-        Cap("F5") { Desktop.press(63) }
-        Cap("F8") { Desktop.press(66) }
-        Cap("F9") { Desktop.press(67) }
-        Cap(t("Macro", "Macros"), "Alt F8") { Desktop.chord(Keys.ALT, 66) }
-        Cap("VBA", "Alt F11") { Desktop.chord(Keys.ALT, 87) }
-        Cap("Home") { Desktop.press(102) }
-        Cap("End") { Desktop.press(107) }
-        Cap("PgUp", again = true) { Desktop.press(104) }
-        Cap("PgDn", again = true) { Desktop.press(109) }
-        Cap("Win") { Desktop.press(Keys.WIN) }
-        listOf("F1" to 59, "F3" to 61, "F6" to 64, "F7" to 65, "F10" to 68, "F11" to 87, "F12" to 88).forEach { (s, k) -> Cap(s) { Desktop.press(k) } }
-    }
+    if (LocalConfiguration.current.screenWidthDp < 600) Column(Modifier.padding(vertical = 5.dp), Arrangement.spacedBy(5.dp)) {
+        Line { First() }
+        Line { Rest() }
+    } else Box(Modifier.padding(vertical = 5.dp)) { Line { First(); Rest() } }
+}
+
+@Composable
+private fun Line(keys: @Composable () -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) { keys() }
+
+@Composable
+private fun First() {
+    Cap("Esc") { Desktop.press(1) }
+    Cap("Tab") { Desktop.press(15) }
+    listOf("Ctrl" to Keys.CTRL, "Shift" to Keys.SHIFT, "Alt" to Keys.ALT).forEach { (s, k) -> Cap(s, held = Desktop.held[k]) { Desktop.hold(k) } }
+    Cap("Del", again = true) { Desktop.press(111) }
+    Cap("Win") { Desktop.press(Keys.WIN) }
+}
+
+@Composable
+private fun Rest() {
+    Cap("←", t("Stânga", "Left"), again = true) { Desktop.press(105) }
+    Cap("↑", t("Sus", "Up"), again = true) { Desktop.press(103) }
+    Cap("↓", t("Jos", "Down"), again = true) { Desktop.press(108) }
+    Cap("→", t("Dreapta", "Right"), again = true) { Desktop.press(106) }
+    // Excel: edit the cell, $ in a formula; the macros and their editor.
+    Cap("F2") { Desktop.press(60) }
+    Cap("F4") { Desktop.press(62) }
+    Cap("F5") { Desktop.press(63) }
+    Cap("F8") { Desktop.press(66) }
+    Cap(t("Macro", "Macros"), "Alt F8") { Desktop.chord(Keys.ALT, 66) }
+    Cap("VBA", "Alt F11") { Desktop.chord(Keys.ALT, 87) }
+    Cap("Home") { Desktop.press(102) }
+    Cap("End") { Desktop.press(107) }
+    Cap("PgUp", again = true) { Desktop.press(104) }
+    Cap("PgDn", again = true) { Desktop.press(109) }
+    listOf("F1" to 59, "F3" to 61, "F6" to 64, "F7" to 65, "F9" to 67, "F10" to 68, "F11" to 87, "F12" to 88).forEach { (s, k) -> Cap(s) { Desktop.press(k) } }
 }
 
 /** A key that acts at once and, for some, again and again while it is held. */

@@ -170,11 +170,11 @@ def android10():
     k = 1; top = (1200 - 1080) / 2
     until("the picture is there", lambda: bright(600, int(500 + top)), 30)
     shell(f"input tap 600 {int(500 + top)}"); time.sleep(.8)
-    shell("input text 'echo\\ zece>/tmp/desk10'"); shell("input keyevent 66")
+    shell("input text 'echo%szece>/tmp/desk10'"); shell("input keyevent 66")
     until("typed on the PC", lambda: open("/tmp/desk10").read() == "zece\n", 15)
     time.sleep(1); tap("Keyboard"); time.sleep(2.5); shot("desktop-tastatura"); tap("Ctrl"); tap("Ctrl"); tap("Ctrl"); tap("Keyboard"); time.sleep(1)
     tap("Bar") if find("Bar") else None
-    tap("Files"); until("asks for access to files", lambda: find("Allow")); tap("Allow"); time.sleep(1.5); shot("permisiune")
+    shot("bara"); tap("Files"); until("asks for access to files", lambda: find("Allow")); tap("Allow"); time.sleep(1.5); shot("permisiune")
     tap("Allow", sec=10); until("the tablet's folders", lambda: find("Download"))
     tap("/"); tap("tmp"); tap("10nremote"); tap("Download"); tap("Select doc.txt"); tap("Copy")
     until("copied to the tablet", lambda: shell("cat /sdcard/Download/doc.txt") == "zece"); time.sleep(1); shot("fisiere")
@@ -292,14 +292,15 @@ try:
     engine()
     tap("Conectare ASUS-RAZVAN")
     until("the desktop opens, with a word about its use", lambda: find("Cum se folosește"), 60); time.sleep(1.5); shot("desktop-ajutor")
-    tap("OK"); time.sleep(1); shot("desktop"); whole("OK") if find("OK") else None
+    tap("OK"); time.sleep(1); shot("desktop")
+    tap("Bara") if find("Bara") else None
     until("the bar has both screens", lambda: find("Ecranul 1") and find("Toate ecranele"))
     w, h = 1080, 2340
     k = w / 1920; top = (h - 1080 * k) / 2
     at = lambda x, y: f"{int(x * k)} {int(top + y * k)}"
     until("the picture is there", lambda: bright(int(600 * k), int(top + 500 * k)), 30)
     shell(f"input tap {at(600, 500)}"); time.sleep(.8)
-    shell("input text 'echo\\ salut>/tmp/desk1'"); shell("input keyevent 66")
+    shell("input text 'echo%ssalut>/tmp/desk1'"); shell("input keyevent 66")
     until("typed on the PC", lambda: open("/tmp/desk1").read() == "salut\n", 15); time.sleep(1); shot("desktop-scris")
     until("the bar is out of the way", lambda: find("Bara") and not find("Închide"))
     tap("Tastatură"); time.sleep(2.5); shot("desktop-tastatura")
@@ -314,13 +315,13 @@ try:
     tap("Ecranul 1"); time.sleep(2); tap("Bara") if find("Bara") else None
     tap("Mouse"); time.sleep(1); shell("input swipe 500 1700 700 1500 300"); time.sleep(1); shot("desktop-mouse")
     tap("Bara") if find("Bara") else None
-    tap("Atingere")
+    tap("Mouse")
     # A tablet on its side, then a phone that is unfolded, then folded again.
     shell("wm size 2560x1600; wm density 320; settings put system font_scale 1.0"); time.sleep(5); shot("tableta")
     tap("Tastatură"); time.sleep(2.5); shot("tableta-tastatura"); tap("Tastatură"); time.sleep(1)
     shell("wm size 1968x2184; wm density 400"); time.sleep(5); shot("fold-deschis")
     k = 1968 / 1920; top = (2184 - 1080 * k) / 2
-    os.remove("/tmp/desk1"); shell(f"input tap {at(600, 500)}"); time.sleep(.6); shell("input text 'echo\\ iar>/tmp/desk1'"); shell("input keyevent 66")
+    os.remove("/tmp/desk1"); shell(f"input tap {at(600, 500)}"); time.sleep(.6); shell("input text 'echo%siar>/tmp/desk1'"); shell("input keyevent 66")
     until("still the same desktop when unfolded", lambda: open("/tmp/desk1").read() == "iar\n", 15)
     shell("input swipe 500 1100 1500 1100 600"); time.sleep(1); shot("fold-selectat")
     tap("Bara") if find("Bara") else None
@@ -386,7 +387,7 @@ try:
     until("back by itself", lambda: len(find("Pornit")) == 2, 60)
     tap("Setări"); tap("Întunecată"); shell("input keyevent 4"); time.sleep(1); shot("lista-intunecata")
     # Tapping the row does the same as its button.
-    tap("ASUS-RAZVAN"); until("the row opens the desktop", lambda: find("Ecranul 1"), 40); time.sleep(1.5); shot("desktop-intunecat"); shell("input keyevent 3")
+    tap("ASUS-RAZVAN"); until("the row opens the desktop", lambda: find("Desktop") and (find("Bara") or find("Închide")), 40); time.sleep(1.5); shot("desktop-intunecat"); shell("input keyevent 3")
 
     # Locks itself after a minute.
     time.sleep(64)
