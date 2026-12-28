@@ -19,7 +19,11 @@ import 'package:get/get.dart';
 class Nremote {
   final String id, name, exe;
   final bool en, dark, all;
-  const Nremote(this.id, this.name, this.exe, this.en, this.dark, this.all);
+
+  /// Only in the check on GitHub: what the bar was told goes into this file.
+  final String log;
+  const Nremote(this.id, this.name, this.exe, this.en, this.dark, this.all,
+      this.log);
 
   static final Map<String, Nremote> _known = {};
 
@@ -29,14 +33,20 @@ class Nremote {
               '${Platform.environment['LOCALAPPDATA']}\\Nremote\\desktop\\${peer.split(':').last}.json');
           final m = jsonDecode(f.readAsStringSync());
           return Nremote(m['id'], m['name'], m['exe'], m['en'] == true,
-              m['dark'] == true, m['all'] == true);
+              m['dark'] == true, m['all'] == true, m['log'] ?? '');
         } catch (e) {
           debugPrint('nremote: $e');
-          return Nremote('', peer, '', false, false, false);
+          return Nremote('', peer, '', false, false, false, '');
         }
       });
 
   String t(String ro, String enText) => en ? enText : ro;
+
+  void note(String s) {
+    if (log.isEmpty) return;
+    File(log).writeAsStringSync('${DateTime.now()} $s\n',
+        mode: FileMode.append);
+  }
 }
 
 const _logo =
@@ -150,7 +160,16 @@ class _NremoteBarState extends State<NremoteBar> {
   @override
   void initState() {
     super.initState();
+    if (n.log.isNotEmpty) {
+      final old = FlutterError.onError;
+      FlutterError.onError = (e) {
+        n.note('error ${e.exceptionAsString()} ${e.stack}');
+        old?.call(e);
+      };
+    }
+    n.note('bar starts');
     widget.onEnterOrLeaveImageSetter(identityHashCode(this), (enter) {
+      n.note(enter ? 'desktop in' : 'desktop out');
       if (enter) _soon(1200);
     });
     _soon(5000);
@@ -163,6 +182,7 @@ class _NremoteBarState extends State<NremoteBar> {
 
   @override
   void dispose() {
+    n.note('bar ends');
     _hide?.cancel();
     _start?.cancel();
     widget.onEnterOrLeaveImageCleaner(identityHashCode(this));
@@ -202,6 +222,7 @@ class _NremoteBarState extends State<NremoteBar> {
     _hide?.cancel();
     _hide = Timer(Duration(milliseconds: ms), () {
       if (mounted && !_pin && !_over && !_menuOpen) {
+        n.note('closes');
         setState(() => _open = false);
       }
     });
@@ -216,6 +237,7 @@ class _NremoteBarState extends State<NremoteBar> {
   }
 
   Future<void> _files() async {
+    n.note('files');
     if (n.exe.isEmpty) return;
     try {
       await Process.start(n.exe, ['files', n.id, n.name],
@@ -234,11 +256,15 @@ class _NremoteBarState extends State<NremoteBar> {
             builder: (context, box) => Align(
                   alignment: Alignment(_x * 2 - 1, -1),
                   child: MouseRegion(
-                    onEnter: (_) => setState(() {
-                      _over = true;
-                      _open = true;
-                    }),
-                    onExit: (_) {
+                    onEnter: (e) {
+                      n.note('in ${e.position}');
+                      setState(() {
+                        _over = true;
+                        _open = true;
+                      });
+                    },
+                    onExit: (e) {
+                      n.note('out ${e.position}');
                       _over = false;
                       _soon(700);
                     },
@@ -372,7 +398,10 @@ class _NremoteBarState extends State<NremoteBar> {
           shape: MaterialStatePropertyAll(
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
         ),
-        onOpen: () => _menuOpen = true,
+        onOpen: () {
+          n.note('menu');
+          _menuOpen = true;
+        },
         onClose: () {
           _menuOpen = false;
           ffi.inputModel.refreshMousePos();

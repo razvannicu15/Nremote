@@ -63,14 +63,14 @@ try {
   # From the second PC to the desktop of the first, through the link.
   $id = (& $b).peers[0].id
   $o = Ctl $two 47900 @{op = 'open'; id = $id}
-  $look = @{id = $id; name = 'Laptop ASUS'; exe = $exe; en = $false; dark = $false; all = $false}
+  $look = @{id = $id; name = 'Laptop ASUS'; exe = $exe; en = $false; dark = $false; all = $false; log = "$PWD\shots\bar.txt"}
   $about = "$env:LOCALAPPDATA\Nremote\desktop\$($o.port).json"; New-Item -ItemType Directory -Force (Split-Path $about) | Out-Null
   $look | ConvertTo-Json | Set-Content $about
   "locked: $($o.locked)"
   if ((Get-FileHash "$env:ProgramFiles\RustDesk\data\app.so").Hash -ne (Get-FileHash installer\desktop\app.so).Hash) { throw 'our desktop window is not in place' }
   Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--connect 127.0.0.1:$($o.port) --password $($o.password)"
   Start-Process $exe "session $($o.port) $id `"Laptop ASUS`""
-  Start-Sleep 20; Shot 'desktop'
+  foreach ($i in 1..5) { Start-Sleep 2; Shot "start$i" }; Start-Sleep 10; Shot 'desktop'
   $null = Until 'the desktop window has our name' 20 { (Get-Process rustdesk).MainWindowTitle -contains 'Laptop ASUS - Nremote' }
   Get-NetTCPConnection -RemotePort $o.port -ErrorAction SilentlyContinue | Format-Table | Out-Host
   Get-NetTCPConnection -RemotePort 21118 -ErrorAction SilentlyContinue | Format-Table | Out-Host
