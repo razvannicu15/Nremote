@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
@@ -168,6 +169,9 @@ class _NremoteBarState extends State<NremoteBar> {
       };
     }
     n.note('bar starts');
+    if (n.log.isNotEmpty) {
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_look);
+    }
     widget.onEnterOrLeaveImageSetter(identityHashCode(this), (enter) {
       n.note(enter ? 'desktop in' : 'desktop out');
       if (enter) _soon(1200);
@@ -180,9 +184,19 @@ class _NremoteBarState extends State<NremoteBar> {
     });
   }
 
+  void _look(PointerEvent e) {
+    final r = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(r, e.position, e.viewId);
+    n.note(
+        '${e.runtimeType} ${e.position} ${r.path.take(7).map((x) => x.target.runtimeType).join(' ')}');
+  }
+
   @override
   void dispose() {
     n.note('bar ends');
+    if (n.log.isNotEmpty) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_look);
+    }
     _hide?.cancel();
     _start?.cancel();
     widget.onEnterOrLeaveImageCleaner(identityHashCode(this));
@@ -202,6 +216,10 @@ class _NremoteBarState extends State<NremoteBar> {
     final quality = await bind.sessionGetImageQuality(sessionId: s);
     final mute =
         bind.sessionGetToggleOptionSync(sessionId: s, arg: 'disable-audio');
+    // There the PC looks at itself and would pull its own pointer about.
+    if (n.log.isNotEmpty) {
+      await bind.sessionToggleOption(sessionId: s, value: 'view-only');
+    }
     // A locked PC may ask for its password on any of its screens.
     if (_begun.add('$s') &&
         n.all &&
