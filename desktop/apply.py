@@ -38,7 +38,8 @@ cut("desktop/pages/remote_tab_page.dart", "        tabBuilder: (key, icon, label
     "        tabBuilder: (key, icon, label, themeConf) => NremoteTitle(key),\n")
 edit("desktop/pages/remote_tab_page.dart",
      ("import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';\n", "import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';\nimport 'package:flutter_hbb/desktop/widgets/nremote_bar.dart';\n"),
-     ("            const AddButton(),\n", ""))
+     ("            const AddButton(),\n", ""),
+     ("        selectedBorderColor: MyTheme.accent,\n        pageViewBuilder", "        showLogo: false,\n        selectedBorderColor: MyTheme.accent,\n        pageViewBuilder"))
 p = os.path.join(lib, "desktop", "pages", "remote_tab_page.dart")
 s = open(p, encoding="utf-8").read()
 s, n = re.subn(r"(        unselectedIcon: unselectedIcon,\n)", r"\1        closable: false,\n", s)

@@ -121,7 +121,12 @@ public static string Seen(int ms) {
 [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out R r);
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, System.IntPtr e);
-public static void To(int x, int y) { SetCursorPos(x - 3, y); System.Threading.Thread.Sleep(120); SetCursorPos(x, y); System.Threading.Thread.Sleep(500); }
+[DllImport("user32.dll")] static extern bool GetCursorPos(out long p);
+[DllImport("user32.dll")] static extern System.IntPtr WindowFromPoint(long p);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassNameW(System.IntPtr h, System.Text.StringBuilder s, int n);
+static string At() { long p; GetCursorPos(out p); var c = new System.Text.StringBuilder(64); GetClassNameW(WindowFromPoint(p), c, 64); return (int)(p & 0xffffffff) + "," + (int)(p >> 32) + " " + c + "; "; }
+// The desktop shown is this very PC, so the pointer may be pulled about: moved in steps, as by hand.
+public static string To(int x, int y) { var s = At(); for (int i = 6; i >= 0; i--) { SetCursorPos(x - i, y); System.Threading.Thread.Sleep(40); } s += At(); System.Threading.Thread.Sleep(500); return s + At(); }
 public static void Click() { mouse_event(2, 0, 0, 0, System.IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, System.IntPtr.Zero); System.Threading.Thread.Sleep(900); }
 '@
   $r = New-Object 'N.M+R'; $null = [N.M]::GetWindowRect($desk, [ref]$r); "desktop window: $($r.l),$($r.t) - $($r.r),$($r.b)"
