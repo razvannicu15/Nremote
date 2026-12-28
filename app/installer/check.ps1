@@ -131,6 +131,8 @@ public static void Click() { mouse_event(2, 0, 0, 0, System.IntPtr.Zero); System
 '@
   $r = New-Object 'N.M+R'; $null = [N.M]::GetWindowRect($desk, [ref]$r); "desktop window: $($r.l),$($r.t) - $($r.r),$($r.b)"
   $mid = [int](($r.l + $r.r) / 2); $y = $r.t + 57
+  # Until its first click the window doesn't hear of the pointer.
+  [N.M]::To($mid, $r.t + 400); [N.M]::Click(); Start-Sleep 2
   Shot 'bar-grip'; [N.M]::To($mid, $r.t + 36); Start-Sleep 1; Shot 'bar'
   # With one screen: fit, full, files, menu, close.
   [N.M]::To($mid + 37, $y); [N.M]::Click(); Shot 'bar-menu'; [N.M]::Click()

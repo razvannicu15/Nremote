@@ -4,7 +4,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
@@ -169,9 +168,6 @@ class _NremoteBarState extends State<NremoteBar> {
       };
     }
     n.note('bar starts');
-    if (n.log.isNotEmpty) {
-      GestureBinding.instance.pointerRouter.addGlobalRoute(_look);
-    }
     widget.onEnterOrLeaveImageSetter(identityHashCode(this), (enter) {
       n.note(enter ? 'desktop in' : 'desktop out');
       if (enter) _soon(1200);
@@ -184,19 +180,9 @@ class _NremoteBarState extends State<NremoteBar> {
     });
   }
 
-  void _look(PointerEvent e) {
-    final r = HitTestResult();
-    WidgetsBinding.instance.hitTestInView(r, e.position, e.viewId);
-    n.note(
-        '${e.runtimeType} ${e.position} ${r.path.take(7).map((x) => x.target.runtimeType).join(' ')}');
-  }
-
   @override
   void dispose() {
     n.note('bar ends');
-    if (n.log.isNotEmpty) {
-      GestureBinding.instance.pointerRouter.removeGlobalRoute(_look);
-    }
     _hide?.cancel();
     _start?.cancel();
     widget.onEnterOrLeaveImageCleaner(identityHashCode(this));
@@ -239,7 +225,7 @@ class _NremoteBarState extends State<NremoteBar> {
   void _soon(int ms) {
     _hide?.cancel();
     _hide = Timer(Duration(milliseconds: ms), () {
-      if (mounted && !_pin && !_over && !_menuOpen) {
+      if (mounted && _open && !_pin && !_over && !_menuOpen) {
         n.note('closes');
         setState(() => _open = false);
       }
@@ -274,15 +260,15 @@ class _NremoteBarState extends State<NremoteBar> {
             builder: (context, box) => Align(
                   alignment: Alignment(_x * 2 - 1, -1),
                   child: MouseRegion(
-                    onEnter: (e) {
-                      n.note('in ${e.position}');
+                    onEnter: (_) {
+                      n.note('in');
                       setState(() {
                         _over = true;
                         _open = true;
                       });
                     },
-                    onExit: (e) {
-                      n.note('out ${e.position}');
+                    onExit: (_) {
+                      n.note('out');
                       _over = false;
                       _soon(700);
                     },
