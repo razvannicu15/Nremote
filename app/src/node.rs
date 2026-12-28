@@ -689,15 +689,27 @@ impl Node {
     // ---- desktop and waking
 
     /// Opens a local door that leads to the other PC's desktop.
-    pub async fn open(self: &Arc<Self>, id: &str) -> Result<Opened> {
-        let id: EndpointId = id.parse()?;
-        let c = self.link(&id).context("offline")?;
+    /// Knocks: the password of the desktop there, and whether that PC is locked.
+    pub async fn enter(&self, id: &str) -> Result<(String, bool)> {
+        let c = self.reach(id.parse()?).await?;
         let password: String = ask(&c, b'P', &()).await?;
         if password.is_empty() {
             bail!("refused");
         }
         // PCs before 0.3.30 don't answer this.
         let locked = ask(&c, b'L', &()).await.unwrap_or(false);
+        Ok((password, locked))
+    }
+
+    /// The desktop itself, for a phone; it has no engine of its own to show it.
+    pub async fn desktop_of(&self, id: &str) -> Result<(SendStream, RecvStream, Vec<u8>)> {
+        self.desktop(id.parse()?).await
+    }
+
+    pub async fn open(self: &Arc<Self>, id: &str) -> Result<Opened> {
+        let id: EndpointId = id.parse()?;
+        self.link(&id).context("offline")?;
+        let (password, locked) = self.enter(&id.to_string()).await?;
         if let Some(p) = self.doors.lock().unwrap().get(&id) {
             return Ok(Opened { port: *p, password, locked });
         }

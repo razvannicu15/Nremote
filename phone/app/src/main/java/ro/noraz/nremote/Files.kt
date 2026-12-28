@@ -211,6 +211,7 @@ private fun Panel(n: Int, act: MainActivity, back: (() -> Unit)?, modifier: Modi
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 phone && !Model.allowed() -> Say(t("Ca să vezi și să trimiți fișierele de pe telefon, permite accesul la ele.", "To see and send the files on the phone, allow access to them."), t("Permite", "Allow")) {
+                    if (android.os.Build.VERSION.SDK_INT < 30) return@Say act.mayFiles()
                     val u = Uri.parse("package:${act.packageName}")
                     try { act.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, u)) } catch (_: Exception) { act.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
                 }

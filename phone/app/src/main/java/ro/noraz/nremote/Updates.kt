@@ -66,7 +66,12 @@ object Updates {
                 if (!(core("site") as JSONObject).getBoolean("updates")) return
                 at = At.Checking
                 val h = fetch("phone")
-                text = withContext(Dispatchers.IO) { h.inputStream.use { it.readNBytes(64 * 1024).decodeToString() } }
+                text = withContext(Dispatchers.IO) { h.inputStream.use { i ->
+                    val b = ByteArray(64 * 1024)
+                    var n = 0
+                    while (n < b.size) { val r = i.read(b, n, b.size - n); if (r < 0) break; n += r }
+                    String(b, 0, n)
+                } }
                 val r = core("newer", "text" to text) as JSONObject
                 version = r.getString("version")
                 size = r.getLong("size")

@@ -131,6 +131,26 @@ def pc(name, port):
     return (d, str(port)), p
 
 
+def engine():
+    """The same desktop engine as on the PCs, behind the first of them."""
+    word = json.load(open("/tmp/ASUS-RAZVAN/state.json"))["password"]
+    subprocess.Popen([os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tool/engine-here.sh"), word, "3200x1080", "doua"], stdout=open(f"{SHOTS}/engine.txt", "w"), stderr=subprocess.STDOUT, start_new_session=True)
+
+    def up():
+        import socket
+        with socket.create_connection(("127.0.0.1", 21118), 2) as s:
+            return s.recv(20)
+    until("the engine answers", up, 60)
+
+
+def bright(x, y):
+    """Something white at this point of the screen: the terminal."""
+    raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True, timeout=60).stdout
+    w = int.from_bytes(raw[:4], "little")
+    i = 16 + (y * w + x) * 4
+    return min(raw[i:i + 3]) > 200
+
+
 def asks():
     # Android hides the rest of its sheet from programs like this one.
     return find("Tap to cancel authentication") or find("Enter your PIN", part=True)
@@ -219,6 +239,45 @@ try:
     except RuntimeError as e:
         print("OK  a PC can't open the phone:", e)
 
+    # The PC's desktop, with the real engine: two screens and a terminal.
+    engine()
+    tap("Conectare ASUS-RAZVAN")
+    until("the desktop opens, with a word about its use", lambda: find("Cum se folosește"), 60); time.sleep(1.5); shot("desktop-ajutor")
+    tap("OK"); time.sleep(1); shot("desktop"); whole("OK") if find("OK") else None
+    until("the bar has both screens", lambda: find("Ecranul 1") and find("Toate ecranele"))
+    w, h = 1080, 2340
+    k = w / 1920; top = (h - 1080 * k) / 2
+    at = lambda x, y: f"{int(x * k)} {int(top + y * k)}"
+    until("the picture is there", lambda: bright(int(600 * k), int(top + 500 * k)), 30)
+    shell(f"input tap {at(600, 500)}"); time.sleep(.8)
+    shell("input text 'echo\\ salut>/tmp/desk1'"); shell("input keyevent 66")
+    until("typed on the PC", lambda: open("/tmp/desk1").read() == "salut\n", 15); time.sleep(1); shot("desktop-scris")
+    until("the bar is out of the way", lambda: find("Bara") and not find("Închide"))
+    tap("Tastatură"); time.sleep(2.5); shot("desktop-tastatura")
+    # Ctrl for one key: Ctrl+U clears the line; then the last command again.
+    shell("input text gresit"); tap("Ctrl"); shell("input text u"); time.sleep(.5); os.remove("/tmp/desk1")
+    tap("Sus"); shell("input keyevent 66"); until("special keys work", lambda: open("/tmp/desk1").read() == "salut\n", 15)
+    tap("Shift"); tap("Shift"); time.sleep(.5); shot("desktop-shift"); tap("Shift")
+    tap("Tastatură"); time.sleep(1.5)
+    tap("Bara"); tap("Toate ecranele"); time.sleep(3); shot("desktop-toate"); tap("Bara") if find("Bara") else None
+    tap("Meniu"); time.sleep(1); shot("desktop-meniu"); tap("Imagine clară")
+    tap("Bara") if find("Bara") else None
+    tap("Ecranul 1"); time.sleep(2); tap("Bara") if find("Bara") else None
+    tap("Mouse"); time.sleep(1); shell("input swipe 500 1700 700 1500 300"); time.sleep(1); shot("desktop-mouse")
+    tap("Bara") if find("Bara") else None
+    tap("Atingere")
+    # A tablet on its side, then a phone that is unfolded, then folded again.
+    shell("wm size 2560x1600; wm density 320; settings put system font_scale 1.0"); time.sleep(5); shot("tableta")
+    tap("Tastatură"); time.sleep(2.5); shot("tableta-tastatura"); tap("Tastatură"); time.sleep(1)
+    shell("wm size 1968x2184; wm density 400"); time.sleep(5); shot("fold-deschis")
+    k = 1968 / 1920; top = (2184 - 1080 * k) / 2
+    os.remove("/tmp/desk1"); shell(f"input tap {at(600, 500)}"); time.sleep(.6); shell("input text 'echo\\ iar>/tmp/desk1'"); shell("input keyevent 66")
+    until("still the same desktop when unfolded", lambda: open("/tmp/desk1").read() == "iar\n", 15)
+    shell("input swipe 500 1100 1500 1100 600"); time.sleep(1); shot("fold-selectat")
+    tap("Bara") if find("Bara") else None
+    tap("Închide"); until("back in the list", lambda: find("ASUS-RAZVAN")); time.sleep(1); shot("fold-lista")
+    shell("wm size 1080x2340; wm density 480; settings put system font_scale 1.3"); time.sleep(4)
+
     # Two panels.
     tap("Fișiere ASUS-RAZVAN")
     until("asks for access to files", lambda: find("Permite")); shot("permite")
@@ -278,7 +337,7 @@ try:
     until("back by itself", lambda: len(find("Pornit")) == 2, 60)
     tap("Setări"); tap("Întunecată"); shell("input keyevent 4"); time.sleep(1); shot("lista-intunecata")
     # Tapping the row does the same as its button.
-    tap("ASUS-RAZVAN"); time.sleep(2.5); shot("fisiere-intunecate"); shell("input keyevent 3")
+    tap("ASUS-RAZVAN"); until("the row opens the desktop", lambda: find("Ecranul 1"), 40); time.sleep(1.5); shot("desktop-intunecat"); shell("input keyevent 3")
 
     # Locks itself after a minute.
     time.sleep(64)

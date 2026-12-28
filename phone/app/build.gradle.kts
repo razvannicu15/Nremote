@@ -11,7 +11,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "ro.noraz.nremote"
-        minSdk = 30
+        minSdk = 29
         targetSdk = 36
         versionCode = (System.getenv("NREMOTE_BUILD") ?: "1").toInt()
         versionName = System.getenv("NREMOTE_VERSION") ?: "0.3.0"

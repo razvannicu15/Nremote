@@ -2,7 +2,7 @@
 
 use std::{ffi::{CString, c_char, c_int}, sync::Once};
 
-use jni::{JNIEnv, objects::{JClass, JObject, JString}, sys::jstring};
+use jni::{JNIEnv, objects::{JClass, JObject, JString}, sys::{jbyteArray, jstring}};
 
 #[link(name = "log")]
 unsafe extern "C" {
@@ -47,6 +47,12 @@ pub extern "system" fn Java_ro_noraz_nremote_Core_start(mut env: JNIEnv, _: JCla
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_ro_noraz_nremote_Core_stop(_: JNIEnv, _: JClass) {
     let _ = std::panic::catch_unwind(crate::stop);
+}
+
+/// Null when there is nothing for a while.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_ro_noraz_nremote_Core_next(env: JNIEnv, _: JClass) -> jbyteArray {
+    crate::next().and_then(|b| env.byte_array_from_slice(&b).ok()).map(|a| a.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]

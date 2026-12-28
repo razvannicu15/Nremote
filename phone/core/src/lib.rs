@@ -2,6 +2,8 @@
 //! behind one function that takes and gives JSON. The screens are in Kotlin.
 #![allow(dead_code)]
 
+mod desk;
+mod engine;
 #[path = "../../../app/src/files.rs"]
 mod files;
 #[path = "../../../app/src/node.rs"]
@@ -66,6 +68,7 @@ struct Session {
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
+static DESK: Mutex<Option<Arc<desk::Desk>>> = Mutex::new(None);
 static JOB: Mutex<Option<Arc<Job>>> = Mutex::new(None);
 
 struct Job {
@@ -103,6 +106,10 @@ enum Op {
     Go { replace: bool },
     Job,
     Stop,
+    /// The desktop of a PC: one at a time.
+    Desk { id: String, quality: i32 },
+    Act { act: desk::Act },
+    EndDesk,
     /// How to ask the site, and whether what it says is really ours and newer.
     Site,
     Newer { text: String },
@@ -124,11 +131,25 @@ pub fn start(dir: &str, key: &str, name: &str) -> Result<()> {
 
 pub fn stop() {
     let s = SESSION.lock().unwrap().take();
+    end_desk();
     *JOB.lock().unwrap() = None;
     if let Some(s) = s {
         s.rt.block_on(s.node.close());
         s.rt.shutdown_background();
     }
+}
+
+fn end_desk() {
+    if let Some(d) = DESK.lock().unwrap().take() {
+        d.end();
+    }
+}
+
+/// What the desktop has to show next; waits a little for it.
+pub fn next() -> Option<Vec<u8>> {
+    let d = DESK.lock().unwrap().clone()?;
+    let (h, _) = session().ok()?;
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| d.next(&h))).ok().flatten()
 }
 
 fn session() -> Result<(Handle, Arc<Node>)> {
@@ -256,6 +277,22 @@ fn run(op: Op) -> Result<Value> {
             }
             json!(true)
         }
+        Op::Desk { id, quality } => {
+            let (h, n) = session()?;
+            end_desk();
+            let d = desk::Desk::new(quality);
+            *DESK.lock().unwrap() = Some(d.clone());
+            let name = n.view().name;
+            h.spawn(d.run(n, id, name));
+            json!(true)
+        }
+        Op::Act { act } => {
+            let (h, _) = session()?;
+            let d = DESK.lock().unwrap().clone().context("no desktop")?;
+            d.act(act, &h);
+            json!(true)
+        }
+        Op::EndDesk => json!(end_desk()),
         Op::Site => json!({ "url": update::SITE, "version": update::VERSION, "access": update::ACCESS, "updates": !update::PUBLIC.is_empty() }),
         Op::Newer { text } => {
             let p: package::Package = serde_json::from_str(&text)?;

@@ -12,6 +12,8 @@ object Core {
     /** Empty when all is well. */
     @JvmStatic external fun start(context: Context, dir: String, key: String, name: String): String
     @JvmStatic external fun stop()
+    /** What an open desktop has to show next; null when there is nothing for a while. */
+    @JvmStatic external fun next(): ByteArray?
     @JvmStatic external fun call(question: String): String
 }
 

@@ -1,10 +1,13 @@
 package ro.noraz.nremote
 
+import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
@@ -51,7 +54,7 @@ data class Pane(
 
 object Model {
     enum class Phase { Locked, Opening, Open, NoLock, Failed }
-    enum class Screen { List, Add, Settings, Files }
+    enum class Screen { List, Add, Settings, Files, Desk }
     data class Copying(val file: String, val pct: Int)
     data class Clash(val count: Int)
 
@@ -112,7 +115,7 @@ object Model {
         if (phase == Phase.Open || phase == Phase.Opening) return
         phase = Phase.Opening
         scope.launch {
-            val name = Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) ?: android.os.Build.MODEL
+            val name = Settings.Global.getString(app.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL
             val e = withContext(Dispatchers.IO) { Core.start(app, Vault.folder(app).path, k, name.take(40)) }
             if (e.isEmpty()) {
                 key = k
@@ -127,6 +130,7 @@ object Model {
     }
 
     private fun lock() {
+        Desktop.close()
         ticker?.cancel()
         key = null
         phase = Phase.Locked
@@ -181,7 +185,8 @@ object Model {
         code = if (v.isNull("code")) null else v.getString("code")
         codeLeft = v.getLong("code_left")
         loaded = true
-        if (pcs.isEmpty() && screen != Screen.Settings) screen = Screen.List
+        if (pcs.isEmpty() && screen != Screen.Settings) { Desktop.close(); screen = Screen.List }
+        if (Desktop.pc != null && pcs.none { it.id == Desktop.pc?.id }) Desktop.close()
         if (screen == Screen.Files) {
             val id = panes[0].id
             val now = pcs.find { it.id == id }
@@ -204,10 +209,12 @@ object Model {
     fun rename(p: Pc, n: String) = run { core("rename", "id" to p.id, "name" to n); look() }
 
     /** What went wrong, in words. */
-    private fun plain(e: String): String {
+    fun plain(e: String): String {
         val l = e.lowercase()
         return when {
             l == "refused" -> t("Pe PC nu s-a dat permisiunea.", "Access wasn't allowed on the PC.")
+            "no answer from the desktop" in l || l.startsWith("engine:") -> t("Desktopul de pe PC nu răspunde. Mai încearcă o dată.", "The PC's desktop doesn't answer. Try again.")
+            "wake up" in l || "no answer" in l -> t("PC-ul nu răspunde.", "The PC doesn't answer.")
             "link lost" in l || "offline" in l -> t("Legătura s-a întrerupt.", "The connection was lost.")
             "exists" in l && "os error" !in l || "os error 183" in l || "os error 17" in l || "same name" in l -> t("Există deja ceva cu acest nume.", "Something with this name already exists.")
             "os error 32)" in l || "os error 33)" in l -> t("Fișierul e deschis într-un program pe PC.", "The file is open in a program on the PC.")
@@ -224,6 +231,8 @@ object Model {
     /** The phone's own storage, and a card if there is one. */
     private fun volumes(): List<Pair<String, String>> {
         val own = Environment.getExternalStorageDirectory().path
+        // Android 10 lets an app write only here, not on a card.
+        if (Build.VERSION.SDK_INT < 30) return listOf(own to t("Memoria telefonului", "Phone storage"))
         return app.getSystemService(StorageManager::class.java).storageVolumes.mapNotNull { v ->
             val d = v.directory?.path ?: return@mapNotNull null
             d to if (d == own) t("Memoria telefonului", "Phone storage") else v.getDescription(app)
@@ -247,7 +256,8 @@ object Model {
 
     private fun change(i: Int, f: (Pane) -> Pane) { panes = panes.mapIndexed { n, p -> if (n == i) f(p) else p } }
 
-    fun allowed() = Environment.isExternalStorageManager()
+    fun allowed() = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else app.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 
     fun load(i: Int, path: String = panes[i].path) {
         val id = panes[i].id

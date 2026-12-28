@@ -117,7 +117,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
-      - run: rustup target add aarch64-linux-android x86_64-linux-android
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -149,9 +149,10 @@ jobs:
         run: |
           export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}
           cargo test --release --locked
-          cargo ndk -t arm64-v8a -P 30 -o ../app/src/main/jniLibs build --release --locked
+          cargo ndk -t arm64-v8a -t armeabi-v7a -P 29 -o ../app/src/main/jniLibs build --release --locked
           grep -q 'noraz.ro/nremote/get.php' ../app/src/main/jniLibs/arm64-v8a/libnremote.so
-          ! grep -q 'localhost:8099' ../app/src/main/jniLibs/arm64-v8a/libnremote.so
+          ! grep -rq 'localhost:8099' ../app/src/main/jniLibs
+          grep -q 'noraz.ro/nremote/get.php' ../app/src/main/jniLibs/armeabi-v7a/libnremote.so
           ls -l ../app/src/main/jniLibs/*
       - name: App
         working-directory: phone
@@ -166,12 +167,12 @@ jobs:
           pack ../Nremote.apk
           # For the emulator: the same program, and the two versions that come after it.
           # They look for updates on this computer.
-          rm -r app/src/main/jniLibs/arm64-v8a
+          rm -r app/src/main/jniLibs/arm64-v8a app/src/main/jniLibs/armeabi-v7a
           export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME} NREMOTE_SITE=http://localhost:8099/get.php
           base=${NREMOTE_VERSION%.*}; b=$NREMOTE_BUILD
           for i in 0 1 2; do
             export NREMOTE_BUILD=$((b + i)) NREMOTE_VERSION=$base.$((b + i))
-            (cd core && cargo ndk -t x86_64 -P 30 -o ../app/src/main/jniLibs build --release --locked)
+            (cd core && cargo ndk -t x86_64 -P 29 -o ../app/src/main/jniLibs build --release --locked)
             pack ../test$i.apk
             python3 ../tool/release.py sign $NREMOTE_VERSION $NREMOTE_BUILD ../test$i.apk phone > ../test$i.json
           done
@@ -179,6 +180,11 @@ jobs:
       - name: A PC to talk to
         working-directory: app
         run: cargo build --release --locked
+      - name: The desktop engine, for that PC
+        run: |
+          curl -sSLfo /tmp/engine.deb https://github.com/rustdesk/rustdesk/releases/download/1.5.0/rustdesk-1.5.0-x86_64.deb
+          sudo apt-get update -qq; sudo apt-get install -y -qq /tmp/engine.deb xvfb openbox xterm xclip x11-xserver-utils >/dev/null
+          sudo systemctl disable --now rustdesk || true
       - name: Let the emulator use the processor
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

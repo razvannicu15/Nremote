@@ -1,6 +1,7 @@
 package ro.noraz.nremote
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
@@ -34,7 +35,9 @@ class Vault(private val app: Context) {
             .setKeySize(256)
         if (guarded) {
             s.setUserAuthenticationRequired(true)
-                .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL)
+            if (Build.VERSION.SDK_INT >= 30) s.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL)
+            // Android 10 can't tie one use to the PIN: the key works for some seconds after it.
+            else @Suppress("DEPRECATION") s.setUserAuthenticationValidityDurationSeconds(15)
         }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run { init(s.build()); generateKey() }
     }

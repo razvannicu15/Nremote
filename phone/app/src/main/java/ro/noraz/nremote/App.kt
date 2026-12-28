@@ -77,6 +77,7 @@ import org.json.JSONObject
 @Composable
 fun App(dark: Boolean, act: MainActivity) = Look(dark) {
     Surface(Modifier.fillMaxSize(), color = l.bg, contentColor = l.tx) {
+        if (Model.phase == Model.Phase.Open && Model.screen == Model.Screen.Desk) return@Surface DeskScreen(act)
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
             when {
                 Model.phase != Model.Phase.Open -> Door(act)
@@ -233,7 +234,7 @@ private fun Pcs() {
 private fun Choice(label: String, color: Color, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) { Text(label, color = color) }
 
-/** The whole row does the obvious thing: opens the files of a PC that is on. */
+/** The whole row does the obvious thing: opens the desktop of a PC that is on. */
 @Composable
 private fun PcRow(p: Pc, menu: () -> Unit) {
     val on = p.status == "on"
@@ -246,7 +247,7 @@ private fun PcRow(p: Pc, menu: () -> Unit) {
         else -> t("Fără legătură", "Not reachable") to l.mu
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable(enabled = on && !p.phone) { Model.files(p) }.padding(start = 20.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable(enabled = on && !p.phone) { Desktop.open(p) }.padding(start = 20.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -258,7 +259,10 @@ private fun PcRow(p: Pc, menu: () -> Unit) {
             }
         }
         if (!p.phone) when {
-            on -> Round(Icons.open, t("Fișiere ", "Files ") + p.name, true) { Model.files(p) }
+            on -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Round(Icons.pc, t("Conectare ", "Connect ") + p.name, true) { Desktop.open(p) }
+                Round(Icons.open, t("Fișiere ", "Files ") + p.name, false) { Model.files(p) }
+            }
             p.status == "waking" -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), color = l.sl, strokeWidth = 2.5.dp) }
             else -> Round(Icons.power, t("Pornește ", "Wake ") + p.name, false) { Model.wake(p) }
         }
