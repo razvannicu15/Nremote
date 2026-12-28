@@ -318,7 +318,7 @@ private fun Add() {
     }
     Column(Modifier.fillMaxSize()) {
         Head(t("Adaugă PC", "Add PC"), leave)
-        Column(Modifier.widthIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 480.dp).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val f = found
             if (f == null) {
                 Text(t("Codul de pe PC-ul nou", "The new PC's code"))
@@ -348,7 +348,7 @@ private fun Prefs(act: MainActivity) {
     LaunchedEffect(Unit) { version = (core("site") as JSONObject).getString("version") }
     Column(Modifier.fillMaxSize()) {
         Head(t("Setări", "Settings"), leave)
-        Column(Modifier.widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Card {
                 Column {
                     Line(t("Limbă", "Language")) {

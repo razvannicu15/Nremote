@@ -335,6 +335,9 @@ try:
     shell("input swipe 500 1100 1500 1100 600"); time.sleep(1); shot("fold-selectat")
     bar()
     tap("Închide"); until("back in the list", lambda: find("ASUS-RAZVAN")); time.sleep(1); shot("fold-lista")
+    tap("Adaugă PC"); time.sleep(1.5); shot("fold-adauga"); shell("input keyevent 111"); time.sleep(.5)
+    tap("Înapoi") if find("Înapoi") else None
+    tap("Setări"); time.sleep(1.5); shot("fold-setari"); tap("Înapoi")
     shell("wm size 1080x2340; wm density 480; settings put system font_scale 1.3"); time.sleep(4)
 
     # That PC asks first: the PIN instead of its yes.

@@ -46,7 +46,17 @@ s, n = re.subn(r"(        unselectedIcon: unselectedIcon,\n)", r"\1        closa
 assert n == 2, n
 open(p, "w", encoding="utf-8", newline="\n").write(s)
 
+# Its little window on a PC someone is connected to: ours is the icon near the clock. The
+# free engine doesn't listen to its own "allow-hide-cm", so the window is never shown at all.
+edit("main.dart",
+     ("  final hide = await bind.cmGetConfig(name: \"hide_cm\") == 'true';\n", "  final hide = true;\n"),
+     ("showCmWindow({bool isStartup = false}) async {\n", "showCmWindow({bool isStartup = false}) => hideCmWindow(isStartup: isStartup);\n\n// ignore: unused_element\n_theirCmWindow({bool isStartup = false}) async {\n"),
+     # Nor its main window.
+     ("      windowManager.show();\n      windowManager.focus();\n      // Move registration", "      windowManager.hide();\n      // Move registration"),
+     ("    windowManager.setOpacity(1);\n    windowManager.setTitle(getWindowName());\n", "    windowManager.setOpacity(0);\n    windowManager.setTitle(getWindowName());\n"))
+
 edit("common.dart",
+     ("    // main window\n    if (stateGlobal.isMinimized) {\n", "    // main window\n    if (isWindows) return;\n    if (stateGlobal.isMinimized) {\n"),
      ("accent = Color(0xFF0071FF)", "accent = Color(0xFF0F56C4)"),
      ("accent50 = Color(0x770071FF)", "accent50 = Color(0x770F56C4)"),
      ("accent80 = Color(0xAA0071FF)", "accent80 = Color(0xAA0F56C4)"),

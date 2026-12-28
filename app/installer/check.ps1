@@ -275,6 +275,16 @@ public static void Click() { mouse_event(2, 0, 0, 0, System.IntPtr.Zero); System
   if ((Ctl $two 47900 @{op = 'pin'; id = $id; pin = '271828'}) -ne 'wait') { throw 'guessing must be stopped' }
   $null = Ctl $main 47823 @{op = 'setpin'; pin = '271828'; new = ''}; $null = Ctl $main 47823 @{op = 'asks'; on = $false}
   'OK  guessing is stopped there, not here'
+  # The engine's own windows stay away by themselves, without our icon's help.
+  Get-Process Nremote | Where-Object SessionId -ne 0 | Stop-Process -Force
+  Get-Process rustdesk | Where-Object SessionId -ne 0 | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 8
+  $o = Ctl $two 47900 @{op = 'open'; id = $id}
+  Start-Process "$env:ProgramFiles\RustDesk\rustdesk.exe" "--connect 127.0.0.1:$($o.port) --password $($o.password)"
+  $seen = [N.W]::Seen(20000); "alone: $seen"; Shot 'alone'
+  if (-not (Get-CimInstance Win32_Process -Filter "Name='rustdesk.exe'" | Where-Object CommandLine -match '--cm')) { throw 'nothing to hide: not connected' }
+  if ($seen -match 'FLUTTER_RUNNER') { throw 'their little window shows' }
+  'OK  no RustDesk window on the PC someone is connected to'
+  Get-Process rustdesk | Where-Object MainWindowTitle | Stop-Process -ErrorAction SilentlyContinue
   $null = Ctl $main 47823 @{op = 'remove'; id = (& $a).peers[0].id}
   $null = Until 'removed PC starts over with a code' 60 { (& $b).code -and -not (& $b).peers }
   if ((& $a).peers) { throw 'still listed' }
