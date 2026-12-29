@@ -1,0 +1,811 @@
+12-29 09:48:47.332 D/AndroidRuntime( 1706): >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+12-29 09:48:47.346 I/ServiceManagement( 1805): Registered android.system.wifi.keystore@1.0::IKeystore/default (start delay of 270ms)
+12-29 09:48:47.387 I/AndroidRuntime( 1706): Using default boot image
+12-29 09:48:47.387 I/AndroidRuntime( 1706): Leaving lock profiling enabled
+12-29 09:48:47.389 I/ServiceManagement( 1854): Registered android.hardware.biometrics.fingerprint@2.1::IBiometricsFingerprint/default (start delay of 43ms)
+12-29 09:48:47.522 D/AndroidRuntime( 1707): >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+12-29 09:48:47.718 I/AndroidRuntime( 1707): Using default boot image
+12-29 09:48:47.718 I/AndroidRuntime( 1707): Leaving lock profiling enabled
+12-29 09:48:53.513 I/SystemServer( 1965): StartBiometricService
+12-29 09:48:53.513 I/SystemServiceManager( 1965): Starting com.android.server.biometrics.BiometricService
+12-29 09:48:53.514 I/android_os_HwBinder( 1965): HwBinder: Starting thread pool for getting: android.hardware.biometrics.fingerprint@2.1::IBiometricsFingerprint/default
+12-29 09:48:53.514 D/FingerprintHal( 1854): ----------------> loadAuthenticatorId ----------------->
+12-29 09:48:53.514 D/FingerprintHal( 1854): ----------------> saveAuthenticatorId ----------------->
+12-29 09:48:53.517 D/SystemServerTiming( 1965): StartBiometricService took to complete: 4ms
+12-29 09:48:53.569 I/hwservicemanager( 1609): getTransport: Cannot find entry android.hardware.authsecret@1.0::IAuthSecret/default in either framework or device manifest.
+12-29 09:48:53.570 I/LockSettingsService( 1965): Device doesn't implement AuthSecret HAL
+12-29 09:48:55.499 I/AndroidRuntime( 2269): VM exiting with result code 0, cleanup skipped.
+12-29 09:48:55.563 I/AndroidRuntime( 2276): VM exiting with result code 0, cleanup skipped.
+12-29 09:48:56.867 D/SystemUIBootTiming( 2132): StartServicescom.android.systemui.biometrics.BiometricDialogImpl took to complete: 9ms
+12-29 09:48:57.526 W/AccountManagerService( 1965): Blocking binding to authenticator ComponentInfo{com.google.android.gms/com.google.android.gms.auth.account.authenticator.GoogleAccountAuthenticatorService} which isn't encryption aware
+12-29 09:48:57.536 W/AccountManagerService( 1965): Blocking binding to authenticator ComponentInfo{com.google.android.gms/com.google.android.gms.auth.account.authenticator.GoogleAccountAuthenticatorService} which isn't encryption aware
+12-29 09:48:59.146 W/Looper  ( 1965): Slow dispatch took 111ms main h=com.android.internal.widget.LockPatternUtils$StrongAuthTracker$H c=null m=1
+12-29 09:49:02.849 D/AndroidRuntime( 2798): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:02.853 I/AndroidRuntime( 2798): Using default boot image
+12-29 09:49:02.853 I/AndroidRuntime( 2798): Leaving lock profiling enabled
+12-29 09:49:03.204 D/AndroidRuntime( 2798): Calling main entry com.android.commands.input.Input
+12-29 09:49:03.246 D/AndroidRuntime( 2798): Shutting down VM
+12-29 09:49:09.861 I/PackageManager( 1965): Un-granting permission android.permission.REQUEST_INSTALL_PACKAGES from package ro.noraz.nremote (protectionLevel=66 flags=0x30083e44)
+12-29 09:49:10.047 I/PackageManager.DexOptimizer( 1965): Running dexopt (dexoptNeeded=1) on: /data/app/ro.noraz.nremote-DIe0YY44pMkF3JYhNVgiGw==/base.apk pkg=ro.noraz.nremote isa=x86_64 dexoptFlags=boot_complete,profile_guided,public,enable_hidden_api_checks targetFilter=speed-profile oatDir=/data/app/ro.noraz.nremote-DIe0YY44pMkF3JYhNVgiGw==/oat classLoaderContext=PCL[]
+12-29 09:49:10.051 V/installd( 1804): DexInv: --- BEGIN '/data/app/ro.noraz.nremote-DIe0YY44pMkF3JYhNVgiGw==/base.apk' ---
+12-29 09:49:10.437 I/dex2oat ( 3353): /apex/com.android.runtime/bin/dex2oat --input-vdex-fd=-1 --output-vdex-fd=10 --resolve-startup-const-strings=true --max-image-block-size=524288 --compiler-filter=speed-profile --classpath-dir=/data/app/ro.noraz.nremote-DIe0YY44pMkF3JYhNVgiGw== --class-loader-context=PCL[] --generate-mini-debug-info --compact-dex-level=none --compilation-reason=install
+12-29 09:49:19.103 D/FirebaseApp( 3871): com.google.firebase.auth.FirebaseAuth is not linked. Skipping initialization.
+12-29 09:49:22.760 V/installd( 1804): DexInv: --- END '/data/app/ro.noraz.nremote-DIe0YY44pMkF3JYhNVgiGw==/base.apk' (success) ---
+12-29 09:49:22.840 I/PackageManager( 1965): Un-granting permission android.permission.REQUEST_INSTALL_PACKAGES from package ro.noraz.nremote (protectionLevel=66 flags=0x30083e44)
+12-29 09:49:27.203 I/ActivityTaskManager( 1965): START u0 {flg=0x10000000 cmp=ro.noraz.nremote/.MainActivity} from uid 2000
+12-29 09:49:27.747 W/o.noraz.nremot( 4308): Unexpected CPU variant for X86 using defaults: x86_64
+12-29 09:49:27.928 I/ActivityManager( 1965): Start proc 4308:ro.noraz.nremote/u0a146 for activity {ro.noraz.nremote/ro.noraz.nremote.MainActivity}
+12-29 09:49:28.180 W/RenderThread( 4308): type=1400 audit(0.0:28): avc: denied { write } for name="property_service" dev="tmpfs" ino=6331 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:property_socket:s0 tclass=sock_file permissive=0 app=ro.noraz.nremote
+12-29 09:49:29.816 I/Nremote ( 4308): key: java.security.InvalidAlgorithmParameterException: java.lang.IllegalStateException: Secure lock screen must be enabled to create keys requiring user authentication
+12-29 09:49:30.331 D/AndroidRuntime( 4393): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:30.351 I/AndroidRuntime( 4393): Using default boot image
+12-29 09:49:30.351 I/AndroidRuntime( 4393): Leaving lock profiling enabled
+12-29 09:49:30.724 D/AndroidRuntime( 4393): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:49:31.142 I/ActivityTaskManager( 1965): Displayed ro.noraz.nremote/.MainActivity: +2s501ms
+12-29 09:49:32.234 D/AndroidRuntime( 4393): Shutting down VM
+12-29 09:49:32.242 I/o.noraz.nremot( 4308): Compiler allocated 4297KB to compile d1.h s0.z.r(int)
+12-29 09:49:33.174 D/AndroidRuntime( 4533): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:33.176 I/AndroidRuntime( 4533): Using default boot image
+12-29 09:49:33.176 I/AndroidRuntime( 4533): Leaving lock profiling enabled
+12-29 09:49:33.376 D/AndroidRuntime( 4533): Calling main entry com.android.commands.locksettings.LockSettingsCmd
+12-29 09:49:33.654 D/keystore( 1805): AddAuthenticationToken: timestamp = 54462, time_received = 54
+12-29 09:49:33.924 D/keystore( 1805): AddAuthenticationToken: timestamp = 54797, time_received = 54
+12-29 09:49:33.941 W/GCM     ( 2110): Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-29 09:49:33.944 W/GCM     ( 2110): Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-29 09:49:34.222 D/keystore( 1805): AddAuthenticationToken: timestamp = 54987, time_received = 55
+12-29 09:49:34.234 D/ProfileInstaller( 4308): Installing profile for ro.noraz.nremote
+12-29 09:49:34.449 D/keystore( 1805): AddAuthenticationToken: timestamp = 55258, time_received = 55
+12-29 09:49:34.525 D/keystore( 1805): AddAuthenticationToken: timestamp = 55393, time_received = 55
+12-29 09:49:34.764 D/AndroidRuntime( 4533): Shutting down VM
+12-29 09:49:34.903 D/AndroidRuntime( 4581): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:34.911 I/AndroidRuntime( 4581): Using default boot image
+12-29 09:49:34.911 I/AndroidRuntime( 4581): Leaving lock profiling enabled
+12-29 09:49:35.016 D/AndroidRuntime( 4581): Calling main entry com.android.commands.input.Input
+12-29 09:49:35.033 D/AndroidRuntime( 4581): Shutting down VM
+12-29 09:49:35.049 I/AndroidRuntime( 4581): NOTE: attach of thread 'Binder:4581_2' failed
+12-29 09:49:35.864 E/Layer   ( 1758): [Surface(name=AppWindowToken{cab587b token=Token{12d780a ActivityRecord{bd33075 u0 ro.noraz.nremote/.MainActivity t6}}})/@0xf29234b - animation-leash#0] No local sync point found
+12-29 09:49:36.754 I/Auth    ( 2392): [WorkAccount] update authenticator enabled for boot or update
+12-29 09:49:37.119 I/Auth    ( 2110): [Change,AccountsChange] First snapshot
+12-29 09:49:37.235 I/ActivityTaskManager( 1965): START u0 {flg=0x10000000 cmp=ro.noraz.nremote/.MainActivity} from uid 2000
+12-29 09:49:37.991 D/AndroidRuntime( 4705): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:37.994 I/AndroidRuntime( 4705): Using default boot image
+12-29 09:49:37.994 I/AndroidRuntime( 4705): Leaving lock profiling enabled
+12-29 09:49:38.213 D/AndroidRuntime( 4705): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:49:38.420 D/BiometricService( 1965): Current auth session null
+12-29 09:49:39.700 I/Auth    ( 2110): [WorkAccountServiceImpl] init work authenticator
+12-29 09:49:39.817 I/Auth    ( 2110): [WorkAccountServiceImpl] updating authenticator enabled state to: false
+12-29 09:49:39.953 D/AndroidRuntime( 4705): Shutting down VM
+12-29 09:49:40.339 D/AndroidRuntime( 4794): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:40.344 I/AndroidRuntime( 4794): Using default boot image
+12-29 09:49:40.344 I/AndroidRuntime( 4794): Leaving lock profiling enabled
+12-29 09:49:40.501 W/BroadcastQueue( 1965): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+12-29 09:49:40.503 W/BroadcastQueue( 1965): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 (has extras) } to com.android.musicfx/.Compatibility$Receiver
+12-29 09:49:40.503 W/BroadcastQueue( 1965): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 (has extras) } to com.google.android.apps.enterprise.dmagent/.AppUpdateReceiver
+12-29 09:49:40.503 W/BroadcastQueue( 1965): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-29 09:49:40.503 W/BroadcastQueue( 1965): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-29 09:49:40.503 W/BroadcastQueue( 1965): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-29 09:49:40.503 W/BroadcastQueue( 1965): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-29 09:49:40.503 W/BroadcastQueue( 1965): Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-29 09:49:40.524 I/Auth    ( 2392): [SupervisedAccountIntentOperation] onHandleIntent(): android.intent.action.PACKAGE_ADDED
+12-29 09:49:40.532 I/Auth    ( 2392): [SupervisedAccountIntentOperation] This operation is disabled
+12-29 09:49:40.532 I/ChromeSync( 2392): [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:ro.noraz.nremote flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-29 09:49:40.541 I/Auth    ( 2392): [SupervisedAccountIntentOperation] onHandleIntent(): com.google.android.chimera.IntentOperation.NEW_MODULE
+12-29 09:49:40.541 I/Auth    ( 2392): [SupervisedAccountIntentOperation] This operation is disabled
+12-29 09:49:40.630 D/AndroidRuntime( 4794): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:49:41.874 I/ChromeSync( 2392): [Persistence,AffiliationManager] One of affiliation or grouping data for android://aIj_Dpck0X4-7aP_qC-6GN3hnzNjsxW5DA3wm93jMJlNMCI9asvKaOnXCDUmuvXCFWhnooTp9-mkt7qb9fthfQ==@ro.noraz.nremote/ was not found. Marking affiliation data as stale...
+12-29 09:49:42.064 D/AndroidRuntime( 4794): Shutting down VM
+12-29 09:49:42.419 I/FontLog ( 2392): Package ro.noraz.nremote has no metadata [CONTEXT service_id=132 ]
+12-29 09:49:43.442 D/AndroidRuntime( 4883): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:43.453 I/AndroidRuntime( 4883): Using default boot image
+12-29 09:49:43.453 I/AndroidRuntime( 4883): Leaving lock profiling enabled
+12-29 09:49:43.544 D/AndroidRuntime( 4883): Calling main entry com.android.commands.input.Input
+12-29 09:49:43.848 D/AndroidRuntime( 4883): Shutting down VM
+12-29 09:49:44.022 D/AndroidRuntime( 4911): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:44.024 I/AndroidRuntime( 4911): Using default boot image
+12-29 09:49:44.024 I/AndroidRuntime( 4911): Leaving lock profiling enabled
+12-29 09:49:44.159 D/AndroidRuntime( 4911): Calling main entry com.android.commands.input.Input
+12-29 09:49:44.184 D/AndroidRuntime( 4911): Shutting down VM
+12-29 09:49:44.210 D/keystore( 1805): AddAuthenticationToken: timestamp = 65084, time_received = 65
+12-29 09:49:44.251 D/keystore( 1805): AddAuthenticationToken: timestamp = 65126, time_received = 65
+12-29 09:49:44.252 D/keystore( 1805): AddAuthenticationToken: timestamp = 65126, time_received = 65
+12-29 09:49:44.276 W/BiometricService( 1965): onCDCASuccess null!
+12-29 09:49:44.416 I/Authzen ( 2392): [AuthZenEventHandler] Handling event: com.google.android.chimera.IntentOperation.NEW_MODULE
+12-29 09:49:44.417 E/Authzen ( 2392): [AuthZenEventHandler] unknown action: com.google.android.chimera.IntentOperation.NEW_MODULE
+12-29 09:49:44.650 W/Thread-5( 4308): type=1400 audit(0.0:53): avc: denied { search } for name="net" dev="sysfs" ino=3985 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:sysfs_net:s0 tclass=dir permissive=0 app=ro.noraz.nremote
+12-29 09:49:44.650 I/chatty  ( 4308): uid=10146(ro.noraz.nremote) identical 3 lines
+12-29 09:49:44.650 W/Thread-5( 4308): type=1400 audit(0.0:57): avc: denied { search } for name="net" dev="sysfs" ino=3985 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:sysfs_net:s0 tclass=dir permissive=0 app=ro.noraz.nremote
+12-29 09:49:44.906 W/BiometricService( 1965): onCDCAError null! Error: 10 Authentication canceled
+12-29 09:49:45.280 I/Nremote ( 4308): update: java.net.ConnectException: Failed to connect to localhost/127.0.0.1:8099
+12-29 09:49:45.353 I/o.noraz.nremot( 4308): Background concurrent copying GC freed 60451(1582KB) AllocSpace objects, 5(212KB) LOS objects, 49% free, 2047KB/4094KB, paused 445us total 345.200ms
+12-29 09:49:46.395 D/AndroidRuntime( 4970): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:46.413 I/AndroidRuntime( 4970): Using default boot image
+12-29 09:49:46.413 I/AndroidRuntime( 4970): Leaving lock profiling enabled
+12-29 09:49:46.501 D/AndroidRuntime( 4970): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:49:47.561 I/o.noraz.nremot( 4308): Compiler allocated 4335KB to compile d1.h s0.z.r(int)
+12-29 09:49:47.595 D/AndroidRuntime( 4970): Shutting down VM
+12-29 09:49:47.607 I/o.noraz.nremot( 4308): Compiler allocated 4497KB to compile d1.h s0.z.r(int)
+12-29 09:49:49.331 D/AndroidRuntime( 5059): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:49.333 I/AndroidRuntime( 5059): Using default boot image
+12-29 09:49:49.333 I/AndroidRuntime( 5059): Leaving lock profiling enabled
+12-29 09:49:49.500 D/AndroidRuntime( 5059): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:49:49.639 I/Auth    ( 2392): [SupervisedAccountIntentOperation] onHandleIntent(): com.google.android.gms.chimera.container.CONTAINER_UPDATED
+12-29 09:49:49.643 I/Auth    ( 2392): [SupervisedAccountIntentOperation] This operation is disabled
+12-29 09:49:51.587 D/AndroidRuntime( 5059): Shutting down VM
+12-29 09:49:51.782 D/AndroidRuntime( 5123): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:51.783 I/AndroidRuntime( 5123): Using default boot image
+12-29 09:49:51.783 I/AndroidRuntime( 5123): Leaving lock profiling enabled
+12-29 09:49:51.901 D/AndroidRuntime( 5123): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:49:52.324 I/Auth    ( 2392): [AuthManaged,AuthManagedModuleInitIntentOperation] enabling com.google.android.gms.auth.managed.ui.EmmActivity
+12-29 09:49:52.326 I/Auth    ( 2392): [AuthManaged,AuthManagedModuleInitIntentOperation] enabling com.google.android.gms.auth.managed.ui.PhoneskyDpcInstallActivity
+12-29 09:49:52.352 I/Auth    ( 2392): [AuthManaged,AuthManagedModuleInitIntentOperation] disabling com.google.android.gms.auth.managed.ui.SettingsSecurityDeviceOwnerActivity
+12-29 09:49:52.359 I/Auth    ( 2392): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:49:52.362 I/Auth    ( 2392): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:49:52.363 I/Auth    ( 2392): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:49:52.963 D/AndroidRuntime( 5123): Shutting down VM
+12-29 09:49:54.833 W/ProximityAuth( 2110): [GetMyPublicKey] Failed to fetch public key.
+12-29 09:49:55.313 I/Auth    ( 2110): [ReflectiveChannelBinder] Successfully bound channel!
+12-29 09:49:55.654 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:49:55.666 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:49:55.666 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:49:57.051 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:49:57.052 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:49:57.052 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:49:57.761 D/AndroidRuntime( 5424): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:57.780 I/AndroidRuntime( 5424): Using default boot image
+12-29 09:49:57.780 I/AndroidRuntime( 5424): Leaving lock profiling enabled
+12-29 09:49:57.934 D/AndroidRuntime( 5424): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:49:58.401 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:49:58.401 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:49:58.401 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:49:58.521 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:49:58.521 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:49:58.525 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:49:58.891 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:49:58.891 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:49:58.891 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:49:58.929 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:49:58.929 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:49:58.929 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:49:59.007 D/AndroidRuntime( 5424): Shutting down VM
+12-29 09:49:59.189 D/AndroidRuntime( 5529): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:49:59.191 I/AndroidRuntime( 5529): Using default boot image
+12-29 09:49:59.192 I/AndroidRuntime( 5529): Leaving lock profiling enabled
+12-29 09:49:59.665 D/AndroidRuntime( 5529): Calling main entry com.android.commands.input.Input
+12-29 09:49:59.713 D/AndroidRuntime( 5529): Shutting down VM
+12-29 09:50:00.809 I/Nremote ( 4308): screen 0: 1920 x 1080, OMX.android.goldfish.vp9.decoder
+12-29 09:50:00.955 I/Nremote ( 4308): screen 0: first picture
+12-29 09:50:01.177 D/AndroidRuntime( 5586): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:01.264 I/AndroidRuntime( 5586): Using default boot image
+12-29 09:50:01.266 I/AndroidRuntime( 5586): Leaving lock profiling enabled
+12-29 09:50:01.403 D/AndroidRuntime( 5586): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:03.177 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:03.177 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:03.179 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:03.470 D/AndroidRuntime( 5586): Shutting down VM
+12-29 09:50:03.536 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:03.536 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:03.539 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:03.673 D/AndroidRuntime( 5627): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:03.675 I/AndroidRuntime( 5627): Using default boot image
+12-29 09:50:03.675 I/AndroidRuntime( 5627): Leaving lock profiling enabled
+12-29 09:50:03.766 D/AndroidRuntime( 5627): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:04.445 I/Authzen ( 2392): [AuthZenEventHandler] Handling event: com.google.android.gms.gcm.REGISTERED
+12-29 09:50:04.867 D/AndroidRuntime( 5627): Shutting down VM
+12-29 09:50:05.074 D/AndroidRuntime( 5657): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:05.077 I/AndroidRuntime( 5657): Using default boot image
+12-29 09:50:05.077 I/AndroidRuntime( 5657): Leaving lock profiling enabled
+12-29 09:50:05.182 D/AndroidRuntime( 5657): Calling main entry com.android.commands.input.Input
+12-29 09:50:05.282 D/AndroidRuntime( 5657): Shutting down VM
+12-29 09:50:05.900 E/MS_RegisterService( 2392): ckdr: UNAUTHENTICATED: Request is missing required authentication credential. Expected OAuth 2 access token, login cookie or other valid authentication credential. See https://developers.google.com/identity/sign-in/web/devconsole-project.
+12-29 09:50:07.766 I/CastSocket( 2392): 29 >= 18. Adding new CastClientAuthKeyManager. [CONTEXT service_id=161 ]
+12-29 09:50:08.340 W/Thread-7( 4308): type=1400 audit(0.0:314): avc: denied { search } for name="net" dev="sysfs" ino=3985 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:sysfs_net:s0 tclass=dir permissive=0 app=ro.noraz.nremote
+12-29 09:50:08.340 I/chatty  ( 4308): uid=10146(ro.noraz.nremote) identical 3 lines
+12-29 09:50:08.340 W/Thread-7( 4308): type=1400 audit(0.0:318): avc: denied { search } for name="net" dev="sysfs" ino=3985 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:sysfs_net:s0 tclass=dir permissive=0 app=ro.noraz.nremote
+12-29 09:50:11.135 D/AndroidRuntime( 6003): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:11.181 I/AndroidRuntime( 6003): Using default boot image
+12-29 09:50:11.181 I/AndroidRuntime( 6003): Leaving lock profiling enabled
+12-29 09:50:11.402 D/AndroidRuntime( 6003): Calling main entry com.android.commands.input.Input
+12-29 09:50:11.432 D/AndroidRuntime( 6003): Shutting down VM
+12-29 09:50:12.520 D/AndroidRuntime( 6046): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:12.526 I/AndroidRuntime( 6046): Using default boot image
+12-29 09:50:12.526 I/AndroidRuntime( 6046): Leaving lock profiling enabled
+12-29 09:50:12.605 D/AndroidRuntime( 6046): Calling main entry com.android.commands.input.Input
+12-29 09:50:13.996 D/AndroidRuntime( 6046): Shutting down VM
+12-29 09:50:14.233 D/AndroidRuntime( 6089): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:14.235 I/AndroidRuntime( 6089): Using default boot image
+12-29 09:50:14.235 I/AndroidRuntime( 6089): Leaving lock profiling enabled
+12-29 09:50:14.356 D/AndroidRuntime( 6089): Calling main entry com.android.commands.input.Input
+12-29 09:50:14.368 D/AndroidRuntime( 6089): Shutting down VM
+12-29 09:50:15.601 D/AndroidRuntime( 6220): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:15.603 I/AndroidRuntime( 6220): Using default boot image
+12-29 09:50:15.604 I/AndroidRuntime( 6220): Leaving lock profiling enabled
+12-29 09:50:15.691 D/AndroidRuntime( 6220): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:16.970 D/AndroidRuntime( 6220): Shutting down VM
+12-29 09:50:17.326 D/AndroidRuntime( 6322): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:17.327 I/AndroidRuntime( 6322): Using default boot image
+12-29 09:50:17.328 I/AndroidRuntime( 6322): Leaving lock profiling enabled
+12-29 09:50:17.447 D/AndroidRuntime( 6322): Calling main entry com.android.commands.input.Input
+12-29 09:50:17.496 D/AndroidRuntime( 6322): Shutting down VM
+12-29 09:50:18.044 I/AndroidIME( 2616): PasswordIme.onActivate() : EditorInfo = Package = ro.noraz.nremote : Type = Password : Learning = Disable : Suggestion = Hide : AutoCorrection = Disable : Microphone = Hide : NoPersonalizedLearning = Enable
+12-29 09:50:18.066 I/Conv2QueryExtension( 2616): Conv2Query not enabled due to current app [ro.noraz.nremote] not in whitelist
+12-29 09:50:21.455 D/AndroidRuntime( 6497): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:21.458 I/AndroidRuntime( 6497): Using default boot image
+12-29 09:50:21.459 I/AndroidRuntime( 6497): Leaving lock profiling enabled
+12-29 09:50:21.597 D/AndroidRuntime( 6497): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:21.722 I/Authzen ( 2392): [DeviceStateSyncManager] Device state updated successfully.
+12-29 09:50:22.723 D/AndroidRuntime( 6497): Shutting down VM
+12-29 09:50:23.008 I/Auth    ( 2392): [FRP,FrpUpdateIntentOperation] Frp is not supported for this device / user
+12-29 09:50:23.009 I/Auth    ( 2392): [WorkAccount] update authenticator enabled for boot or update
+12-29 09:50:23.051 D/AndroidRuntime( 6627): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:23.053 I/AndroidRuntime( 6627): Using default boot image
+12-29 09:50:23.053 I/AndroidRuntime( 6627): Leaving lock profiling enabled
+12-29 09:50:23.064 I/Auth    ( 2110): [WorkAccountServiceImpl] init work authenticator
+12-29 09:50:23.216 D/AndroidRuntime( 6627): Calling main entry com.android.commands.input.Input
+12-29 09:50:23.272 D/AndroidRuntime( 6627): Shutting down VM
+12-29 09:50:23.542 I/Auth    ( 2392): [SupervisedAccountIntentOperation] onHandleIntent(): android.intent.action.BOOT_COMPLETED
+12-29 09:50:23.596 I/Auth    ( 2392): [SupervisedAccountIntentOperation] This operation is disabled
+12-29 09:50:23.716 I/Authzen ( 2392): [AuthZenEventHandler] Handling event: android.intent.action.BOOT_COMPLETED
+12-29 09:50:23.717 I/Authzen ( 2392): [TransactionCache] Clearing transaction cache
+12-29 09:50:23.763 I/Auth    ( 2392): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:23.815 I/Auth    ( 2392): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:23.816 I/Auth    ( 2392): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:24.317 D/AndroidRuntime( 6757): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:24.322 I/AndroidRuntime( 6757): Using default boot image
+12-29 09:50:24.322 I/AndroidRuntime( 6757): Leaving lock profiling enabled
+12-29 09:50:24.443 D/AndroidRuntime( 6757): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:25.701 D/AndroidRuntime( 6757): Shutting down VM
+12-29 09:50:26.029 D/AndroidRuntime( 6855): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:26.033 I/AndroidRuntime( 6855): Using default boot image
+12-29 09:50:26.034 I/AndroidRuntime( 6855): Leaving lock profiling enabled
+12-29 09:50:26.108 D/AndroidRuntime( 6855): Calling main entry com.android.commands.input.Input
+12-29 09:50:26.127 D/AndroidRuntime( 6855): Shutting down VM
+12-29 09:50:26.226 I/o.noraz.nremot( 4308): Background young concurrent copying GC freed 19106(970KB) AllocSpace objects, 0(0B) LOS objects, 25% free, 3046KB/4094KB, paused 523us total 107.406ms
+12-29 09:50:27.165 D/AndroidRuntime( 6950): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:27.167 I/AndroidRuntime( 6950): Using default boot image
+12-29 09:50:27.167 I/AndroidRuntime( 6950): Leaving lock profiling enabled
+12-29 09:50:27.281 D/AndroidRuntime( 6950): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:28.600 D/AndroidRuntime( 6950): Shutting down VM
+12-29 09:50:29.003 D/AndroidRuntime( 7045): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:29.004 I/AndroidRuntime( 7045): Using default boot image
+12-29 09:50:29.004 I/AndroidRuntime( 7045): Leaving lock profiling enabled
+12-29 09:50:29.220 D/AndroidRuntime( 7045): Calling main entry com.android.commands.input.Input
+12-29 09:50:29.236 D/AndroidRuntime( 7045): Shutting down VM
+12-29 09:50:30.246 D/AndroidRuntime( 7089): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:30.249 I/AndroidRuntime( 7089): Using default boot image
+12-29 09:50:30.249 I/AndroidRuntime( 7089): Leaving lock profiling enabled
+12-29 09:50:30.358 D/AndroidRuntime( 7089): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:31.440 D/AndroidRuntime( 7089): Shutting down VM
+12-29 09:50:31.583 D/AndroidRuntime( 7111): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:31.585 I/AndroidRuntime( 7111): Using default boot image
+12-29 09:50:31.585 I/AndroidRuntime( 7111): Leaving lock profiling enabled
+12-29 09:50:31.659 D/AndroidRuntime( 7111): Calling main entry com.android.commands.input.Input
+12-29 09:50:31.684 D/AndroidRuntime( 7111): Shutting down VM
+12-29 09:50:31.725 I/AndroidIME( 2616): PasswordIme.onActivate() : EditorInfo = Package = ro.noraz.nremote : Type = Text : Learning = Disable : Suggestion = Show : AutoCorrection = Disable : Microphone = Show : NoPersonalizedLearning = Disable
+12-29 09:50:31.739 I/Conv2QueryExtension( 2616): Conv2Query not enabled due to current app [ro.noraz.nremote] not in whitelist
+12-29 09:50:33.685 D/AndroidRuntime( 7278): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:33.697 I/AndroidRuntime( 7278): Using default boot image
+12-29 09:50:33.702 I/AndroidRuntime( 7278): Leaving lock profiling enabled
+12-29 09:50:33.741 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:33.742 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:33.742 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:33.810 D/AndroidRuntime( 7278): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:33.981 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:33.981 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:33.981 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:34.866 D/AndroidRuntime( 7278): Shutting down VM
+12-29 09:50:35.014 D/AndroidRuntime( 7308): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:35.015 I/AndroidRuntime( 7308): Using default boot image
+12-29 09:50:35.015 I/AndroidRuntime( 7308): Leaving lock profiling enabled
+12-29 09:50:35.077 D/AndroidRuntime( 7308): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:35.650 W/Thread-10( 4308): type=1400 audit(0.0:402): avc: denied { search } for name="net" dev="sysfs" ino=3985 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:sysfs_net:s0 tclass=dir permissive=0 app=ro.noraz.nremote
+12-29 09:50:35.650 I/chatty  ( 4308): uid=10146(ro.noraz.nremote) identical 4 lines
+12-29 09:50:35.650 W/Thread-10( 4308): type=1400 audit(0.0:407): avc: denied { search } for name="net" dev="sysfs" ino=3985 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:sysfs_net:s0 tclass=dir permissive=0 app=ro.noraz.nremote
+12-29 09:50:36.130 D/AndroidRuntime( 7308): Shutting down VM
+12-29 09:50:36.213 D/AndroidRuntime( 7327): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:36.215 I/AndroidRuntime( 7327): Using default boot image
+12-29 09:50:36.215 I/AndroidRuntime( 7327): Leaving lock profiling enabled
+12-29 09:50:36.257 D/AndroidRuntime( 7327): Calling main entry com.android.commands.input.Input
+12-29 09:50:36.265 D/AndroidRuntime( 7327): Shutting down VM
+12-29 09:50:37.203 D/AndroidRuntime( 7349): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:37.205 I/AndroidRuntime( 7349): Using default boot image
+12-29 09:50:37.205 I/AndroidRuntime( 7349): Leaving lock profiling enabled
+12-29 09:50:37.259 D/AndroidRuntime( 7349): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:38.300 D/AndroidRuntime( 7349): Shutting down VM
+12-29 09:50:38.393 D/AndroidRuntime( 7370): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:38.395 I/AndroidRuntime( 7370): Using default boot image
+12-29 09:50:38.395 I/AndroidRuntime( 7370): Leaving lock profiling enabled
+12-29 09:50:38.447 D/AndroidRuntime( 7370): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:39.492 D/AndroidRuntime( 7370): Shutting down VM
+12-29 09:50:39.813 D/AndroidRuntime( 7397): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:39.815 I/AndroidRuntime( 7397): Using default boot image
+12-29 09:50:39.815 I/AndroidRuntime( 7397): Leaving lock profiling enabled
+12-29 09:50:39.880 D/AndroidRuntime( 7397): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:40.943 D/AndroidRuntime( 7397): Shutting down VM
+12-29 09:50:41.060 D/AndroidRuntime( 7415): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:41.061 I/AndroidRuntime( 7415): Using default boot image
+12-29 09:50:41.061 I/AndroidRuntime( 7415): Leaving lock profiling enabled
+12-29 09:50:41.111 D/AndroidRuntime( 7415): Calling main entry com.android.commands.input.Input
+12-29 09:50:41.121 D/AndroidRuntime( 7415): Shutting down VM
+12-29 09:50:42.009 D/AndroidRuntime( 7433): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:42.010 I/AndroidRuntime( 7433): Using default boot image
+12-29 09:50:42.010 I/AndroidRuntime( 7433): Leaving lock profiling enabled
+12-29 09:50:42.083 D/AndroidRuntime( 7433): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:43.128 I/o.noraz.nremot( 4308): Compiler allocated 4364KB to compile d1.h s0.z.r(int)
+12-29 09:50:43.160 D/AndroidRuntime( 7433): Shutting down VM
+12-29 09:50:43.267 D/AndroidRuntime( 7454): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:43.268 I/AndroidRuntime( 7454): Using default boot image
+12-29 09:50:43.268 I/AndroidRuntime( 7454): Leaving lock profiling enabled
+12-29 09:50:43.309 D/AndroidRuntime( 7454): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:44.378 D/AndroidRuntime( 7454): Shutting down VM
+12-29 09:50:44.529 D/AndroidRuntime( 7490): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:44.531 I/AndroidRuntime( 7490): Using default boot image
+12-29 09:50:44.531 I/AndroidRuntime( 7490): Leaving lock profiling enabled
+12-29 09:50:44.581 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:44.581 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:44.581 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:44.643 D/AndroidRuntime( 7490): Calling main entry com.android.commands.input.Input
+12-29 09:50:44.711 D/AndroidRuntime( 7490): Shutting down VM
+12-29 09:50:44.778 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:44.778 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:44.778 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:44.851 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:44.851 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:44.851 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:45.050 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:45.051 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:45.054 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:45.602 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:45.602 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:45.605 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:45.995 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:45.995 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:45.998 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.119 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.119 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.119 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.195 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.195 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.196 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.248 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.248 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.252 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.318 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.318 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.318 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.383 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.383 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.384 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.448 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.448 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.448 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.548 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.548 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.548 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.637 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.637 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.638 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.781 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.782 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.782 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.882 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.882 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.887 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:46.964 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:46.964 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:46.964 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:47.251 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:47.251 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:47.251 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:47.381 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:47.381 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:47.381 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:47.404 D/AndroidRuntime( 7523): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:47.406 I/AndroidRuntime( 7523): Using default boot image
+12-29 09:50:47.406 I/AndroidRuntime( 7523): Leaving lock profiling enabled
+12-29 09:50:47.474 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:47.474 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:47.476 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:47.517 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:47.517 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:47.517 D/AndroidRuntime( 7523): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:47.517 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:47.624 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:47.624 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:47.624 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:47.775 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:47.775 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:47.778 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:47.944 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:47.945 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:47.951 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:48.132 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:48.132 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:48.132 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:48.237 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:48.237 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:48.237 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:48.332 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:48.332 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:48.334 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:48.381 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:48.381 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:48.382 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:48.461 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:48.461 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:48.462 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:48.607 D/AndroidRuntime( 7523): Shutting down VM
+12-29 09:50:48.750 D/AndroidRuntime( 7552): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:48.752 I/AndroidRuntime( 7552): Using default boot image
+12-29 09:50:48.752 I/AndroidRuntime( 7552): Leaving lock profiling enabled
+12-29 09:50:48.815 D/AndroidRuntime( 7552): Calling main entry com.android.commands.input.Input
+12-29 09:50:48.832 D/AndroidRuntime( 7552): Shutting down VM
+12-29 09:50:48.834 V/GrantPermissionsActivity( 2143): Logged buttons presented and clicked permissionGroupName=android.permission-group.STORAGE uid=10146 package=ro.noraz.nremote presentedButtons=9 clickedButton=1
+12-29 09:50:48.986 V/GrantPermissionsActivity( 2143): Permission grant result requestId=-3003095835871361831 callingUid=10146 callingPackage=ro.noraz.nremote permission=android.permission.READ_EXTERNAL_STORAGE isImplicit=false result=4
+12-29 09:50:48.986 V/GrantPermissionsActivity( 2143): Permission grant result requestId=-3003095835871361831 callingUid=10146 callingPackage=ro.noraz.nremote permission=android.permission.WRITE_EXTERNAL_STORAGE isImplicit=false result=4
+12-29 09:50:49.014 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:49.014 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:49.014 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:49.411 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:49.411 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:49.411 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:49.595 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:49.595 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:49.597 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:49.626 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:49.626 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:49.629 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:49.657 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:49.657 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:49.658 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:49.740 D/AndroidRuntime( 7575): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:49.742 I/AndroidRuntime( 7575): Using default boot image
+12-29 09:50:49.742 I/AndroidRuntime( 7575): Leaving lock profiling enabled
+12-29 09:50:49.810 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:49.810 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:49.811 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:49.855 D/AndroidRuntime( 7575): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:49.857 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:49.857 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:49.858 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:49.996 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:49.996 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:49.996 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:50.106 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:50.106 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:50.107 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:50.157 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:50.157 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:50.157 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:50.230 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:50.230 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:50.231 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:50.288 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:50.288 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:50.289 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:50.440 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:50.440 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:50.444 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:50.623 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:50.623 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:50.623 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:50.680 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:50.680 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:50.682 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:50.978 D/AndroidRuntime( 7575): Shutting down VM
+12-29 09:50:51.037 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:51.037 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:51.037 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:51.137 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:51.137 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:51.138 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:51.225 D/AndroidRuntime( 7617): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:51.227 I/AndroidRuntime( 7617): Using default boot image
+12-29 09:50:51.227 I/AndroidRuntime( 7617): Leaving lock profiling enabled
+12-29 09:50:51.258 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:51.258 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:51.259 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:51.326 D/AndroidRuntime( 7617): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:51.422 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:51.422 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:51.422 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:51.492 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:51.492 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:51.496 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:51.678 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:51.678 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:51.678 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:51.795 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:51.795 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:51.795 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:51.830 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:51.830 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:51.830 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:51.900 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:51.900 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:51.901 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:52.033 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:52.033 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:52.034 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:52.095 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:52.095 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:52.096 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:52.199 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:52.199 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:52.199 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:52.283 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:52.283 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:52.283 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:52.514 D/AndroidRuntime( 7617): Shutting down VM
+12-29 09:50:52.522 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:52.523 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:52.523 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:52.693 D/AndroidRuntime( 7641): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:52.695 I/AndroidRuntime( 7641): Using default boot image
+12-29 09:50:52.695 I/AndroidRuntime( 7641): Leaving lock profiling enabled
+12-29 09:50:52.780 D/AndroidRuntime( 7641): Calling main entry com.android.commands.input.Input
+12-29 09:50:52.800 D/AndroidRuntime( 7641): Shutting down VM
+12-29 09:50:52.833 I/o.noraz.nremot( 4308): Waiting for a blocking GC ProfileSaver
+12-29 09:50:52.936 I/o.noraz.nremot( 4308): Background young concurrent copying GC freed 25712(1153KB) AllocSpace objects, 4(208KB) LOS objects, 18% free, 3721KB/4585KB, paused 3.963ms total 119.786ms
+12-29 09:50:52.937 I/o.noraz.nremot( 4308): WaitForGcToComplete blocked ProfileSaver on HeapTrim for 103.140ms
+12-29 09:50:53.028 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.028 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.029 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.065 I/o.noraz.nremot( 4308): Compiler allocated 5137KB to compile java.lang.Object F.M0.h(java.lang.Object, java.lang.Object)
+12-29 09:50:53.141 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.141 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.141 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.169 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.169 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.169 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.214 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.214 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.214 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.229 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.229 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.229 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.239 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.239 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.239 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.254 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.255 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.255 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.265 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.265 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.265 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.276 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.276 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.276 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.288 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.288 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.288 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.298 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.298 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.299 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.311 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.311 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.311 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.325 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.325 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.325 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.337 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.337 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.337 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.348 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.348 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.348 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.360 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.360 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.360 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.384 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.384 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.384 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.395 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.396 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.396 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.406 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.406 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.406 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.419 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.419 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.419 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.455 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.455 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.456 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.470 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.470 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.471 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.481 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.481 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.482 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.506 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.506 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.506 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.520 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.520 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.520 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.532 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.532 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.533 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.543 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.543 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.544 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.567 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.567 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.567 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.582 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.582 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.582 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.599 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.599 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.600 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.616 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.616 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.616 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.636 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.636 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.636 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.659 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.659 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.659 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.674 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.674 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.676 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.694 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.694 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.694 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.709 D/AndroidRuntime( 7661): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:53.711 I/AndroidRuntime( 7661): Using default boot image
+12-29 09:50:53.711 I/AndroidRuntime( 7661): Leaving lock profiling enabled
+12-29 09:50:53.724 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.724 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.725 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.767 D/AndroidRuntime( 7661): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:53.771 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.771 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.771 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.853 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.853 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.853 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:53.944 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:53.944 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:53.946 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:54.038 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:54.038 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:54.040 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:54.146 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:54.146 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:54.146 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:54.222 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:54.222 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:54.222 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:54.332 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:54.332 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:54.333 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:54.417 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:54.417 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:54.418 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:54.647 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:54.647 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:54.649 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:54.840 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:54.840 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:54.840 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:54.889 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:54.889 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:54.889 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:55.116 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:55.116 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:55.116 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:55.129 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:55.129 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:55.129 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:55.136 D/AndroidRuntime( 7661): Shutting down VM
+12-29 09:50:55.188 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:55.188 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:55.201 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:55.338 D/AndroidRuntime( 7695): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:55.339 I/AndroidRuntime( 7695): Using default boot image
+12-29 09:50:55.339 I/AndroidRuntime( 7695): Leaving lock profiling enabled
+12-29 09:50:55.402 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:55.402 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:55.402 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:55.413 D/AndroidRuntime( 7695): Calling main entry com.android.commands.input.Input
+12-29 09:50:55.426 D/AndroidRuntime( 7695): Shutting down VM
+12-29 09:50:55.761 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:50:55.761 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:50:55.763 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:50:56.357 D/AndroidRuntime( 7719): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:56.360 I/AndroidRuntime( 7719): Using default boot image
+12-29 09:50:56.360 I/AndroidRuntime( 7719): Leaving lock profiling enabled
+12-29 09:50:56.402 D/AndroidRuntime( 7719): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:57.480 D/AndroidRuntime( 7719): Shutting down VM
+12-29 09:50:57.575 D/AndroidRuntime( 7737): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:57.576 I/AndroidRuntime( 7737): Using default boot image
+12-29 09:50:57.577 I/AndroidRuntime( 7737): Leaving lock profiling enabled
+12-29 09:50:57.619 D/AndroidRuntime( 7737): Calling main entry com.android.commands.input.Input
+12-29 09:50:57.627 D/AndroidRuntime( 7737): Shutting down VM
+12-29 09:50:58.561 D/AndroidRuntime( 7755): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:58.563 I/AndroidRuntime( 7755): Using default boot image
+12-29 09:50:58.581 I/AndroidRuntime( 7755): Leaving lock profiling enabled
+12-29 09:50:58.623 D/AndroidRuntime( 7755): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:50:59.811 D/AndroidRuntime( 7755): Shutting down VM
+12-29 09:50:59.957 D/AndroidRuntime( 7774): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:50:59.958 I/AndroidRuntime( 7774): Using default boot image
+12-29 09:50:59.958 I/AndroidRuntime( 7774): Leaving lock profiling enabled
+12-29 09:51:00.009 D/AndroidRuntime( 7774): Calling main entry com.android.commands.input.Input
+12-29 09:51:00.024 D/AndroidRuntime( 7774): Shutting down VM
+12-29 09:51:00.193 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Updating password complexity components state.
+12-29 09:51:00.193 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.admin.DeviceAdminReceiver
+12-29 09:51:00.193 I/Auth    ( 2110): [AuthManaged,PasswordComplexityHelperImpl] Disabling com.google.android.gms.auth.managed.ui.SetNewPasswordActivity
+12-29 09:51:00.964 D/AndroidRuntime( 7794): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:51:00.965 I/AndroidRuntime( 7794): Using default boot image
+12-29 09:51:00.965 I/AndroidRuntime( 7794): Leaving lock profiling enabled
+12-29 09:51:01.036 D/AndroidRuntime( 7794): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:51:02.072 D/AndroidRuntime( 7794): Shutting down VM
+12-29 09:51:02.163 D/AndroidRuntime( 7813): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:51:02.164 I/AndroidRuntime( 7813): Using default boot image
+12-29 09:51:02.164 I/AndroidRuntime( 7813): Leaving lock profiling enabled
+12-29 09:51:02.211 D/AndroidRuntime( 7813): Calling main entry com.android.commands.input.Input
+12-29 09:51:02.220 D/AndroidRuntime( 7813): Shutting down VM
+12-29 09:51:02.660 W/Thread-10( 4308): type=1400 audit(0.0:506): avc: denied { search } for name="net" dev="sysfs" ino=3985 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:sysfs_net:s0 tclass=dir permissive=0 app=ro.noraz.nremote
+12-29 09:51:02.660 W/Thread-10( 4308): type=1400 audit(0.0:507): avc: denied { search } for name="net" dev="sysfs" ino=3985 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:sysfs_net:s0 tclass=dir permissive=0 app=ro.noraz.nremote
+12-29 09:51:03.099 D/AndroidRuntime( 7832): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:51:03.100 I/AndroidRuntime( 7832): Using default boot image
+12-29 09:51:03.100 I/AndroidRuntime( 7832): Leaving lock profiling enabled
+12-29 09:51:03.142 D/AndroidRuntime( 7832): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:51:04.167 D/AndroidRuntime( 7832): Shutting down VM
+12-29 09:51:04.257 D/AndroidRuntime( 7851): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:51:04.265 I/AndroidRuntime( 7851): Using default boot image
+12-29 09:51:04.265 I/AndroidRuntime( 7851): Leaving lock profiling enabled
+12-29 09:51:04.307 D/AndroidRuntime( 7851): Calling main entry com.android.commands.input.Input
+12-29 09:51:04.323 D/AndroidRuntime( 7851): Shutting down VM
+12-29 09:51:04.445 I/NotificationService( 1965): Cannot find enqueued record for key: 0|ro.noraz.nremote|1|null|10146
+12-29 09:51:06.421 I/ActivityManager( 1965): Force stopping ro.noraz.nremote appid=10146 user=0: from pid 7877
+12-29 09:51:06.422 I/ActivityManager( 1965): Killing 4308:ro.noraz.nremote/u0a146 (adj 0): stop ro.noraz.nremote
+12-29 09:51:06.424 W/ActivityTaskManager( 1965): Force removing ActivityRecord{bd33075 u0 ro.noraz.nremote/.MainActivity t6 f}: app died, no saved state
+12-29 09:51:06.513 I/ActivityTaskManager( 1965): START u0 {flg=0x10000000 cmp=ro.noraz.nremote/.MainActivity} from uid 2000
+12-29 09:51:06.876 I/ActivityManager( 1965): Start proc 7891:ro.noraz.nremote/u0a146 for activity {ro.noraz.nremote/ro.noraz.nremote.MainActivity}
+12-29 09:51:06.889 W/o.noraz.nremot( 7891): Unexpected CPU variant for X86 using defaults: x86_64
+12-29 09:51:06.973 D/AndroidRuntime( 7890): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:51:06.975 I/AndroidRuntime( 7890): Using default boot image
+12-29 09:51:06.975 I/AndroidRuntime( 7890): Leaving lock profiling enabled
+12-29 09:51:06.987 I/ActivityTaskManager( 1965): Displayed ro.noraz.nremote/.MainActivity: +286ms
+12-29 09:51:07.090 W/RenderThread( 7891): type=1400 audit(0.0:554): avc: denied { write } for name="property_service" dev="tmpfs" ino=6331 scontext=u:r:untrusted_app:s0:c146,c256,c512,c768 tcontext=u:object_r:property_socket:s0 tclass=sock_file permissive=0 app=ro.noraz.nremote
+12-29 09:51:07.135 D/AndroidRuntime( 7890): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:51:07.824 E/keymaster_worker( 1805): getAuthToken failed: -2
+12-29 09:51:08.379 D/BiometricService( 1965): Current auth session null
+12-29 09:51:10.333 D/AndroidRuntime( 7890): Shutting down VM
+12-29 09:51:10.517 D/AndroidRuntime( 7981): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:51:10.525 I/AndroidRuntime( 7981): Using default boot image
+12-29 09:51:10.527 I/AndroidRuntime( 7981): Leaving lock profiling enabled
+12-29 09:51:10.578 D/AndroidRuntime( 7981): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:51:11.611 D/AndroidRuntime( 7981): Shutting down VM
+12-29 09:51:12.434 D/ProfileInstaller( 7891): Skipping profile installation for ro.noraz.nremote
+12-29 09:51:12.753 D/AndroidRuntime( 8004): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:51:12.755 I/AndroidRuntime( 8004): Using default boot image
+12-29 09:51:12.755 I/AndroidRuntime( 8004): Leaving lock profiling enabled
+12-29 09:51:12.799 D/AndroidRuntime( 8004): Calling main entry com.android.commands.input.Input
+12-29 09:51:12.900 D/AndroidRuntime( 8004): Shutting down VM
+12-29 09:51:13.022 D/AndroidRuntime( 8018): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:51:13.030 I/AndroidRuntime( 8018): Using default boot image
+12-29 09:51:13.030 I/AndroidRuntime( 8018): Leaving lock profiling enabled
+12-29 09:51:13.128 D/AndroidRuntime( 8018): Calling main entry com.android.commands.input.Input
+12-29 09:51:13.142 D/AndroidRuntime( 8018): Shutting down VM
+12-29 09:51:13.172 D/keystore( 1805): AddAuthenticationToken: timestamp = 154046, time_received = 154
+12-29 09:51:13.179 D/keystore( 1805): AddAuthenticationToken: timestamp = 154052, time_received = 154
+12-29 09:51:13.180 D/keystore( 1805): AddAuthenticationToken: timestamp = 154054, time_received = 154
+12-29 09:51:13.192 W/BiometricService( 1965): onCDCASuccess null!
+12-29 09:51:13.953 I/Nremote ( 7891): update: java.net.ConnectException: Failed to connect to localhost/127.0.0.1:8099
+12-29 09:51:13.983 W/BiometricService( 1965): onCDCAError null! Error: 10 Authentication canceled
+12-29 09:51:15.296 D/AndroidRuntime( 8126): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:51:15.297 I/AndroidRuntime( 8126): Using default boot image
+12-29 09:51:15.298 I/AndroidRuntime( 8126): Leaving lock profiling enabled
+12-29 09:51:15.364 D/AndroidRuntime( 8126): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:51:16.430 I/o.noraz.nremot( 7891): Compiler allocated 4303KB to compile d1.h s0.z.r(int)
+12-29 09:51:16.438 D/AndroidRuntime( 8126): Shutting down VM
+12-29 09:51:16.476 I/o.noraz.nremot( 7891): Compiler allocated 4475KB to compile d1.h s0.z.r(int)
+12-29 09:51:16.614 D/AndroidRuntime( 8147): >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-29 09:51:16.615 I/AndroidRuntime( 8147): Using default boot image
+12-29 09:51:16.615 I/AndroidRuntime( 8147): Leaving lock profiling enabled
+12-29 09:51:16.664 D/AndroidRuntime( 8147): Calling main entry com.android.commands.uiautomator.Launcher
+12-29 09:51:17.725 D/AndroidRuntime( 8147): Shutting down VM

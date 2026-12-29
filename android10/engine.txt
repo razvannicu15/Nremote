@@ -1,0 +1,3 @@
+output list screen
+add monitor screen
+output name screen
