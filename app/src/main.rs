@@ -92,6 +92,7 @@ pub async fn start(dir: PathBuf, port: u16, engine_port: u16) -> Result<Arc<node
         loop {
             std::thread::sleep(std::time::Duration::from_secs(30));
             if c.new_cards(os::macs()) {
+                #[cfg(windows)]
                 os::log(&format!("wake-on-lan: {}", os::allow_wake()));
             }
         }
