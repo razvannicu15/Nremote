@@ -207,6 +207,26 @@ impl Node {
         Ok(r)
     }
 
+    /// A network card that wasn't there before (some only show up with the cable in):
+    /// the others need its address to wake this PC. True if there was one.
+    pub fn new_cards(&self, now: Vec<String>) -> bool {
+        let id = self.ep.id();
+        let new: Vec<String> = {
+            let s = self.st.lock().unwrap();
+            let Some(m) = s.find(&id) else { return false };
+            now.into_iter().filter(|x| !m.macs.contains(x)).collect()
+        };
+        !new.is_empty()
+            && self
+                .edit(|s| {
+                    if let Some(m) = s.members.iter_mut().find(|m| m.id == id) {
+                        m.macs.extend(new);
+                        m.rev += 1;
+                    }
+                })
+                .is_ok()
+    }
+
     /// Tries the missing links again now (after waking up, for one).
     pub fn poke(&self) {
         self.changed.send_modify(|n| *n += 1);

@@ -87,6 +87,15 @@ pub async fn start(dir: PathBuf, port: u16, engine_port: u16) -> Result<Arc<node
             os::log(&format!("local port: {e:#}"));
         }
     });
+    let c = n.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            if c.new_cards(os::macs()) {
+                os::log(&format!("wake-on-lan: {}", os::allow_wake()));
+            }
+        }
+    });
     os::stay_awake(move || (b.guests.load(Ordering::SeqCst) > 0, b.st.lock().unwrap().stay, b.just_woke()));
     Ok(n)
 }
